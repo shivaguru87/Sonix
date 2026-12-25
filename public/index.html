@@ -209,13 +209,18 @@
       <!-- FOUNDER ADMIN (Hidden & Server-Protected) -->
       <section id="view-admin" class="view">
         <h2 class="section-title">Founder Admin — Upload AI Track</h2>
-        <form id="adminForm" class="glass-card admin-form">
-          <input type="text" id="admTitle" placeholder="Track Title (e.g. Solace in Strings)" required />
-          <select id="admSection">
-            <option value="work">For Work & Industries</option>
-            <option value="listen">Listen (Everyday)</option>
+          <form id="adminForm" class="glass-card admin-form">
+          <input type="text" id="admTitle" placeholder="Track Title (e.g. Halla Gulla)" required />
+          <select id="admType">
+            <option value="song">Song</option>
+            <option value="beat_sample">Beat Sample</option>
+            <option value="bgm">BGM / Score</option>
           </select>
-          <input type="text" id="admCategory" placeholder="Category (e.g. Filmmaking & Weddings)" required />
+          <select id="admSection">
+            <option value="listen">Listen (Everyday)</option>
+            <option value="work">For Work & Industries</option>
+          </select>
+          <input type="text" id="admCategory" placeholder="Category (e.g. Bollywood Dance-Pop, Lo-Fi, Trap)" required />
           <select id="admLanguage">
             <option value="Instrumental">Instrumental</option>
             <option value="English">English</option>
@@ -236,12 +241,14 @@
             <option value="Inspiring">Inspiring</option>
             <option value="Dark">Dark</option>
           </select>
-          <input type="number" id="admBpm" placeholder="BPM (e.g. 72)" value="72" required />
+          <input type="number" id="admBpm" placeholder="BPM (e.g. 128)" value="110" required />
           <input type="number" id="admDuration" placeholder="Duration in seconds (auto-fills from MP3)" min="1" />
           <input type="number" id="admPrice" placeholder="Download Price in Pi (min 0.1)" step="0.05" min="0.1" value="0.1" required />
           <label class="checkbox-row"><input type="checkbox" id="admVocals" /> Contains Vocals</label>
-          <label class="muted">Upload MP3 Audio File (max ~4 MB):</label>
+          <label class="muted">Upload MP3 Audio File (required, max ~4 MB):</label>
           <input type="file" id="admFile" accept="audio/mpeg,audio/mp3,audio/*" required />
+          <label class="muted">Upload Cover Art (optional — can also add later):</label>
+          <input type="file" id="admCover" accept="image/*" />
           <button type="submit" id="admSubmitBtn" class="btn-primary">Upload & Publish Track</button>
         </form>
         <div id="adminHashOut" class="muted mt-1"></div>
