@@ -6,9 +6,19 @@ export const config = {
   }
 };
 
+function isFounder(req) {
+  const expected = process.env.FOUNDER_ADMIN_KEY;
+  if (!expected) return false;
+  const given = req.headers["x-founder-key"] || "";
+  return given === expected;
+}
+
 export default async function handler(req, res) {
   if (req.method !== "POST") {
     return res.status(405).json({ error: "Method not allowed" });
+  }
+  if (!isFounder(req)) {
+    return res.status(401).json({ error: "Unauthorized: Founder key required." });
   }
 
   try {

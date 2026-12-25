@@ -7,19 +7,34 @@ function getSql() {
   return neon(url);
 }
 
+function isFounder(req) {
+  const expected = process.env.FOUNDER_ADMIN_KEY;
+  if (!expected) return false;
+  const given = req.headers["x-founder-key"] || "";
+  return given === expected;
+}
+
 export default async function handler(req, res) {
   const sql = getSql();
 
   try {
+    // GET is public for catalog; ?verify=1 checks Founder key
     if (req.method === "GET") {
+      if (req.query.verify === "1") {
+        return res.status(isFounder(req) ? 200 : 401).json({ ok: isFounder(req) });
+      }
       const rows = await sql`SELECT * FROM tracks ORDER BY created_at DESC`;
       return res.status(200).json({ tracks: rows });
     }
 
     if (req.method === "POST") {
+      if (!isFounder(req)) {
+        return res.status(401).json({ error: "Unauthorized: Founder key required." });
+      }
+
       const {
         title, audio_url, primary_section = "work", category,
-        mood = "Calm", has_vocals = false, bpm = 110,
+        mood = "Calm", language = "Instrumental", has_vocals = false, bpm = 110,
         duration_sec = 0, download_price_pi = 0.1, master_hash
       } = req.body || {};
 
@@ -27,7 +42,6 @@ export default async function handler(req, res) {
         return res.status(400).json({ error: "Title, audio file, and category are required." });
       }
 
-      // Auto-generate next ID starting from SNX-001
       const existing = await sql`SELECT id FROM tracks WHERE id LIKE 'SNX-%'`;
       let maxNum = 0;
       for (const row of existing) {
@@ -39,10 +53,10 @@ export default async function handler(req, res) {
       const [created] = await sql`
         INSERT INTO tracks (
           id, title, media_type, audio_url, primary_section, category,
-          mood, has_vocals, bpm, duration_sec, download_price_pi, master_hash, is_active
+          mood, language, has_vocals, bpm, duration_sec, download_price_pi, master_hash, is_active
         ) VALUES (
           ${nextId}, ${title}, 'audio', ${audio_url}, ${primary_section}, ${category},
-          ${mood}, ${Boolean(has_vocals)}, ${Number(bpm) || 110}, ${Number(duration_sec) || 0},
+          ${mood}, ${language}, ${Boolean(has_vocals)}, ${Number(bpm) || 110}, ${Number(duration_sec) || 0},
           ${Math.max(0.1, Number(download_price_pi) || 0.1)}, ${master_hash || "pending"}, TRUE
         )
         RETURNING *
@@ -51,6 +65,10 @@ export default async function handler(req, res) {
     }
 
     if (req.method === "DELETE") {
+      if (!isFounder(req)) {
+        return res.status(401).json({ error: "Unauthorized: Founder key required." });
+      }
+
       const id = req.query.id;
       if (!id) return res.status(400).json({ error: "Track id is required" });
 
