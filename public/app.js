@@ -58,9 +58,7 @@ document.getElementById("founderLoginBtn").onclick = async () => {
   const key = prompt("Enter Founder Admin Key:");
   if (!key) return;
   const res = await fetch("/api/tracks?verify=1", { headers: { "x-founder-key": key } });
-  if (!res.ok) {
-    return openModal("Access Denied", "Incorrect Founder Admin key.");
-  }
+  if (!res.ok) return openModal("Access Denied", "Incorrect Founder Admin key.");
   state.founderKey = key;
   sessionStorage.setItem("sonnix_founder_key", key);
   syncFounderUI();
@@ -371,8 +369,9 @@ document.querySelectorAll("#chartTabs .pill").forEach(p => {
     p.classList.add("active"); state.chartSort = p.dataset.sort; renderAll();
   };
 });
-["searchInput", "filterLanguage", "filterVocals", "filterMood", "filterDuration", "filterTempo"].forEach(id => {
-  document.getElementById(id).oninput = renderAll;
+document.getElementById("searchInput").addEventListener("input", renderAll);
+["filterLanguage", "filterVocals", "filterMood", "filterDuration", "filterTempo"].forEach(id => {
+  document.getElementById(id).addEventListener("change", renderAll);
 });
 document.getElementById("mpPlayBtn").onclick = () => {
   if (state.playing) { audioEl.pause(); state.playing = false; document.getElementById("mpPlayBtn").textContent = "▶"; }

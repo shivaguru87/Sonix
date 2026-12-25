@@ -7,34 +7,34 @@
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
+  <!-- MOBILE HEADER -->
+  <header class="mobile-header">
+    <div class="brand">
+      <span class="logo-mark">S</span>
+      <span>SONNIX</span>
+      <span class="badge-beta">DEMO</span>
+    </div>
+    <button id="menuToggle" class="burger-btn" aria-label="Open menu">☰</button>
+  </header>
+
+  <!-- BACKDROP -->
+  <div id="sidebarBackdrop" class="sidebar-backdrop hidden"></div>
+
   <div class="app-shell">
-    <!-- MOBILE HEADER -->
-    <header class="mobile-header">
-      <div class="brand">
-        <span class="brand-logo">S</span>
-        <span class="brand-name">SONNIX</span>
-        <span class="demo-badge">DEMO</span>
-      </div>
-      <button id="menuToggle" class="burger-btn" aria-label="Open menu">☰</button>
-    </header>
-
-    <!-- BACKDROP -->
-    <div id="sidebarBackdrop" class="sidebar-backdrop hidden"></div>
-
     <!-- SIDEBAR / DRAWER -->
     <aside id="sidebar" class="sidebar">
       <div class="brand desktop-only">
-        <span class="brand-logo">S</span>
-        <span class="brand-name">SONNIX</span>
-        <span class="demo-badge">DEMO</span>
+        <span class="logo-mark">S</span>
+        <span>SONNIX</span>
+        <span class="badge-beta">DEMO</span>
       </div>
 
       <div class="drawer-header mobile-only">
-        <span class="brand-name">Menu</span>
+        <span class="brand">Menu</span>
         <button id="menuClose" class="burger-btn" aria-label="Close menu">✕</button>
       </div>
 
-      <nav class="nav">
+      <nav class="nav-links">
         <button class="nav-btn active" data-view="home">Home</button>
         <button class="nav-btn" data-view="explore">Explore</button>
         <button class="nav-btn" data-view="charts">Top Charts</button>
@@ -42,27 +42,24 @@
         <button class="nav-btn" data-view="verify">Verify License</button>
         <button class="nav-btn" data-view="subscribe">Sonnix Pro (1 Pi)</button>
         <button class="nav-btn" data-view="profile">Profile</button>
-        <!-- HIDDEN BY DEFAULT: Only shown when unlocked with Founder key -->
         <button class="nav-btn hidden" id="adminNavBtn" data-view="admin">Founder Admin</button>
       </nav>
 
       <div class="sidebar-footer">
         <button id="founderLoginBtn" class="founder-link">Founder Login</button>
         <button id="founderLogoutBtn" class="founder-link hidden">Lock Founder Mode</button>
-        <div class="legal-links">
-          <a href="/privacy">Privacy</a> • <a href="/terms">Terms</a>
-        </div>
+        <div><a href="/privacy">Privacy</a> • <a href="/terms">Terms</a></div>
       </div>
     </aside>
 
     <!-- MAIN CONTENT -->
-    <main class="main">
+    <main class="main-content">
       <header class="topbar">
-        <div class="live-pill">
+        <div class="live-pulse">
           <span class="dot"></span>
-          <span id="liveCount">142</span> listening live • <span id="liveRegions">India, USA, Nigeria, Philippines</span>
+          <span id="liveCount">142</span> listening live • <span class="countries" id="liveRegions">India, USA, Nigeria, Philippines</span>
         </div>
-        <div class="user-bar">
+        <div class="user-pill">
           <span id="userStatus">Demo User</span>
           <button id="toggleProBtn" class="btn-outline-sm">Enable Pro (Demo)</button>
         </div>
@@ -70,11 +67,11 @@
 
       <!-- HOME -->
       <section id="view-home" class="view active">
-        <div class="hero glass-card">
-          <div class="badge-row"><span class="stamp-pill">VERIFIED AI • FOUNDER STAMP</span></div>
+        <div class="hero">
+          <span class="hero-tag">VERIFIED AI • FOUNDER STAMP</span>
           <h1>Music for Listeners.<br />Audio for Every Industry.</h1>
           <p>Stream unlimited curated AI tracks for <strong>1 Pi/month</strong>. Download with a blockchain-backed commercial license from <strong>0.1 Pi/track</strong>.</p>
-          <div class="pill-group">
+          <div class="mode-pills">
             <button class="pill active" data-section="all">All</button>
             <button class="pill" data-section="listen">Listen</button>
             <button class="pill" data-section="work">For Work & Industries</button>
@@ -87,8 +84,8 @@
       <!-- EXPLORE -->
       <section id="view-explore" class="view">
         <h2 class="section-title">Explore Catalog</h2>
-        <div class="filters">
-          <input type="text" id="searchInput" placeholder="Search tracks, industries, moods, languages..." />
+        <input type="text" id="searchInput" class="search-bar" placeholder="Search tracks, industries, moods, languages..." />
+        <div class="filters-row">
           <select id="filterLanguage">
             <option value="all">All Languages</option>
             <option value="Instrumental">Instrumental</option>
@@ -133,7 +130,7 @@
       <!-- TOP CHARTS -->
       <section id="view-charts" class="view">
         <h2 class="section-title">Global Leaderboards</h2>
-        <div class="pill-group" id="chartTabs">
+        <div class="mode-pills" id="chartTabs">
           <button class="pill active" data-sort="listens">Most Listened</button>
           <button class="pill" data-sort="likes">Most Liked</button>
           <button class="pill" data-sort="favorites">Most Favorited</button>
@@ -145,34 +142,38 @@
 
       <!-- LIBRARY -->
       <section id="view-library" class="view">
-        <h2 class="section-title">Your Library</h2>
-        <div class="library-actions">
-          <button id="createPlaylistBtn" class="btn-primary">+ New Playlist</button>
+        <div class="library-block">
+          <div class="row-between">
+            <h2 class="section-title">Your Playlists</h2>
+            <button id="createPlaylistBtn" class="btn-primary btn-sm">+ New Playlist</button>
+          </div>
+          <div id="playlistsContainer" class="playlists-grid"></div>
         </div>
-        <div id="playlistsContainer" class="playlists-grid"></div>
-        <h3 class="sub-title">Favorites</h3>
-        <div id="favoritesList" class="track-grid"></div>
+        <div class="library-block">
+          <h2 class="section-title">Favorites</h2>
+          <div id="favoritesList" class="track-grid"></div>
+        </div>
       </section>
 
       <!-- VERIFY -->
       <section id="view-verify" class="view">
         <h2 class="section-title">Verify License or Track</h2>
-        <div class="glass-card verify-card">
-          <p>Paste a Sonnix License Code (e.g. <code>L9X8K2M</code>) or Track ID (e.g. <code>SNX-001</code>) to verify its origin and blockchain memo.</p>
-          <div class="verify-row">
-            <input type="text" id="verifyInput" placeholder="Enter License Code or Track ID" />
+        <div class="glass-card">
+          <p class="muted">Paste a Sonnix License Code (e.g. <code>L9X8K2M</code>) or Track ID (e.g. <code>SNX-001</code>) to verify its origin and blockchain memo.</p>
+          <div class="verify-box">
+            <input type="text" id="verifyInput" class="search-bar" style="margin-bottom:0" placeholder="Enter License Code or Track ID" />
             <button id="verifyBtn" class="btn-primary">Verify</button>
           </div>
-          <div id="verifyResult" class="verify-result hidden"></div>
+          <div id="verifyResult" class="code-box hidden"></div>
         </div>
       </section>
 
       <!-- SUBSCRIBE -->
       <section id="view-subscribe" class="view">
         <h2 class="section-title">Sonnix Pro</h2>
-        <div class="glass-card sub-card">
+        <div class="glass-card pro-card">
           <h3>Unlimited Streaming — 1 Pi / month</h3>
-          <ul class="perk-list">
+          <ul class="pro-list">
             <li>Full-length playback on every track</li>
             <li>Create unlimited playlists & save favorites</li>
             <li>Commercial licenses sold per track from 0.1 Pi</li>
@@ -184,12 +185,16 @@
       <!-- PROFILE -->
       <section id="view-profile" class="view">
         <h2 class="section-title">Profile & Licenses</h2>
-        <div class="glass-card">
-          <div id="profileStats" class="profile-stats"></div>
-          <button id="shareProfileBtn" class="btn-outline-sm mt-1">Share Referral Link</button>
+        <div class="glass-card profile-card">
+          <div class="avatar">S</div>
+          <div>
+            <h3>Demo Listener</h3>
+            <div id="profileStats" class="stats-inline"></div>
+            <button id="shareProfileBtn" class="btn-outline-sm mt-1">Share Referral Link</button>
+          </div>
         </div>
-        <h3 class="sub-title">Purchased Commercial Licenses</h3>
-        <div id="licensesList" class="leaderboard-list"></div>
+        <h3 class="section-title mt-1">Purchased Commercial Licenses</h3>
+        <div id="licensesList" class="licenses-list"></div>
       </section>
 
       <!-- FOUNDER ADMIN (Hidden & Server-Protected) -->
@@ -241,15 +246,15 @@
   <!-- MINI PLAYER -->
   <div class="mini-player">
     <div class="mp-info">
-      <div class="mp-art">♪</div>
+      <div class="mp-cover">♪</div>
       <div>
         <div id="mpTitle" class="mp-title">Select a track</div>
         <div id="mpMeta" class="mp-meta">Ready to play</div>
       </div>
     </div>
     <div class="mp-controls">
-      <button id="mpPlayBtn" class="mp-play">▶</button>
-      <div class="mp-bar-wrap"><div id="mpBar" class="mp-bar"></div></div>
+      <button id="mpPlayBtn" class="btn-primary btn-circle">▶</button>
+      <div class="mp-progress"><div id="mpBar" class="mp-bar"></div></div>
     </div>
     <div class="mp-actions">
       <button id="mpShareBtn" class="btn-outline-sm">Share</button>
@@ -259,12 +264,12 @@
 
   <!-- MODAL -->
   <div id="modalOverlay" class="modal-overlay hidden">
-    <div class="modal glass-card">
-      <div class="modal-head">
+    <div class="glass-card modal-card">
+      <div class="row-between">
         <h3 id="modalTitle">Modal</h3>
         <button id="modalClose" class="btn-outline-sm">✕</button>
       </div>
-      <div id="modalBody"></div>
+      <div id="modalBody" class="modal-body"></div>
     </div>
   </div>
 
