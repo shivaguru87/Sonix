@@ -105,7 +105,7 @@ function shareTrack(id) {
   const t = state.tracks.find(x => x.id === id);
   if (!t) return;
   const url = `${window.location.origin}/?track=${t.id}`;
-  const msg = `Listen to "${t.title}" on Sonix — AI Music & Commercial Beats on Pi Network!\n\nPlay preview or get a commercial license: ${url}\n\nNew to Pi Network? Create your free Pi Web3 account with my referral code ${REFERRAL_CODE} to start mining and get a mining rate boost:\n${REFERRAL_LINK}`;
+  const msg = `Listen to "${t.title}" on Sonnix — AI Music & Commercial Beats on Pi Network!\n\nPlay preview or get a commercial license: ${url}\n\nNew to Pi Network? Create your free Pi Web3 account with my referral code ${REFERRAL_CODE} to start mining and get a mining rate boost:\n${REFERRAL_LINK}`;
   openModal("Share Track + Referral", `<div class="code-box">${msg.replace(/\n/g, "<br>")}</div><button class="btn-primary" onclick="navigator.clipboard.writeText(\`${msg}\`)">Copy Share Message</button>`);
 }
 
@@ -318,7 +318,7 @@ document.getElementById("mpPlayBtn").onclick = () => {
 document.getElementById("mpShareBtn").onclick = () => state.tracks.length && shareTrack(state.currentTrackId || state.tracks[0].id);
 document.getElementById("mpLicenseBtn").onclick = () => state.tracks.length && licenseTrack(state.currentTrackId || state.tracks[0].id);
 document.getElementById("toggleProBtn").onclick = () => { state.isPro = !state.isPro; renderAll(); };
-document.getElementById("subscribeBtn").onclick = () => { state.isPro = true; renderAll(); openModal("Sonix Pro Activated (Demo)", "Unlimited full-length streaming unlocked for this session."); };
+document.getElementById("subscribeBtn").onclick = () => { state.isPro = true; renderAll(); openModal("Sonnix Pro Activated (Demo)", "Unlimited full-length streaming unlocked for this session."); };
 document.getElementById("createPlaylistBtn").onclick = () => {
   const name = prompt("Playlist name:");
   if (name) { state.playlists.push({ name, tracks: [] }); renderAll(); }

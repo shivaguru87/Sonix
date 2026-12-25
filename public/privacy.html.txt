@@ -1,10 +1,10 @@
 <!DOCTYPE html>
 <html lang="en">
-<head><meta charset="UTF-8"><title>Sonix — Privacy Policy</title><link rel="stylesheet" href="styles.css"></head>
+<head><meta charset="UTF-8"><title>Sonnix — Privacy Policy</title><link rel="stylesheet" href="styles.css"></head>
 <body style="padding:32px;max-width:760px;margin:auto;">
-  <h1>Sonix Privacy Policy</h1>
+  <h1>Sonnix Privacy Policy</h1>
   <p class="muted mt-1">Effective Date: December 2026</p>
-  <p class="mt-1">Sonix collects only minimal data required to operate streaming, playlists, favorites, and commercial licensing records (Pi username, Pi user ID, and Pi transaction memos/IDs for purchased downloads). Approximate country-level region data may be used for live aggregate listener analytics without requesting GPS permissions.</p>
-  <p class="mt-1"><a href="/" style="color:#00f0ff">← Back to Sonix</a></p>
+  <p class="mt-1">Sonnix collects only minimal data required to operate streaming, playlists, favorites, and commercial licensing records (Pi username, Pi user ID, and Pi transaction memos/IDs for purchased downloads). Approximate country-level region data may be used for live aggregate listener analytics without requesting GPS permissions.</p>
+  <p class="mt-1"><a href="/" style="color:#00f0ff">← Back to Sonnix</a></p>
 </body>
 </html>
