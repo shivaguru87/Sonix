@@ -1,0 +1,72 @@
+import { neon } from "@neondatabase/serverless";
+import { del } from "@vercel/blob";
+
+function getSql() {
+  const url = process.env.SONIX_DB_DATABASE_URL || process.env.SONIX_DB_POSTGRES_URL || process.env.DATABASE_URL;
+  if (!url) throw new Error("Database URL env var is missing");
+  return neon(url);
+}
+
+export default async function handler(req, res) {
+  const sql = getSql();
+
+  try {
+    if (req.method === "GET") {
+      const rows = await sql`SELECT * FROM tracks ORDER BY created_at DESC`;
+      return res.status(200).json({ tracks: rows });
+    }
+
+    if (req.method === "POST") {
+      const {
+        title, audio_url, primary_section = "work", category,
+        mood = "Calm", has_vocals = false, bpm = 110,
+        duration_sec = 0, download_price_pi = 0.1, master_hash
+      } = req.body || {};
+
+      if (!title || !audio_url || !category) {
+        return res.status(400).json({ error: "Title, audio file, and category are required." });
+      }
+
+      // Auto-generate next ID starting from SNX-001
+      const existing = await sql`SELECT id FROM tracks WHERE id LIKE 'SNX-%'`;
+      let maxNum = 0;
+      for (const row of existing) {
+        const n = parseInt(row.id.replace("SNX-", ""), 10);
+        if (!Number.isNaN(n) && n > maxNum) maxNum = n;
+      }
+      const nextId = `SNX-${String(maxNum + 1).padStart(3, "0")}`;
+
+      const [created] = await sql`
+        INSERT INTO tracks (
+          id, title, media_type, audio_url, primary_section, category,
+          mood, has_vocals, bpm, duration_sec, download_price_pi, master_hash, is_active
+        ) VALUES (
+          ${nextId}, ${title}, 'audio', ${audio_url}, ${primary_section}, ${category},
+          ${mood}, ${Boolean(has_vocals)}, ${Number(bpm) || 110}, ${Number(duration_sec) || 0},
+          ${Math.max(0.1, Number(download_price_pi) || 0.1)}, ${master_hash || "pending"}, TRUE
+        )
+        RETURNING *
+      `;
+      return res.status(201).json({ track: created });
+    }
+
+    if (req.method === "DELETE") {
+      const id = req.query.id;
+      if (!id) return res.status(400).json({ error: "Track id is required" });
+
+      const [existing] = await sql`SELECT audio_url FROM tracks WHERE id = ${id}`;
+      if (!existing) return res.status(404).json({ error: "Track not found" });
+
+      await sql`DELETE FROM tracks WHERE id = ${id}`;
+      if (existing.audio_url && existing.audio_url.includes("blob.vercel-storage.com")) {
+        try { await del(existing.audio_url); } catch (e) { console.warn("Blob delete skipped:", e.message); }
+      }
+      return res.status(200).json({ deleted: id });
+    }
+
+    return res.status(405).json({ error: "Method not allowed" });
+  } catch (err) {
+    console.error("Tracks API error:", err);
+    return res.status(500).json({ error: err.message || "Server error" });
+  }
+}
