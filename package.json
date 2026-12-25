@@ -1,0 +1,9 @@
+{
+  "name": "sonix-pi-app",
+  "version": "1.0.0",
+  "description": "Sonix — Curated AI Music Streaming & Commercial Licensing on Pi Network",
+  "private": true,
+  "scripts": {
+    "start": "npx serve public"
+  }
+}

@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sonix — AI Music & Commercial Beats on Pi Network</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Sidebar (Desktop) / Bottom Nav (Mobile) -->
+    <nav class="sidebar">
+      <div class="brand">
+        <div class="logo-mark">S</div>
+        <span>SONIX</span>
+        <span class="badge-beta">DEMO</span>
+      </div>
+      <div class="nav-links">
+        <button class="nav-btn active" data-view="home">Home</button>
+        <button class="nav-btn" data-view="explore">Explore</button>
+        <button class="nav-btn" data-view="leaderboard">Top Charts</button>
+        <button class="nav-btn" data-view="library">Library</button>
+        <button class="nav-btn" data-view="verify">Verify License</button>
+        <button class="nav-btn" data-view="pro">Sonix Pro (1 Pi)</button>
+        <button class="nav-btn" data-view="profile">Profile</button>
+        <button class="nav-btn founder-only" data-view="admin">Founder Admin</button>
+      </div>
+      <div class="sidebar-footer">
+        <a href="privacy.html">Privacy</a> • <a href="terms.html">Terms</a>
+      </div>
+    </nav>
+
+    <!-- Main Content -->
+    <main class="main-content">
+      <header class="topbar">
+        <div class="live-pulse">
+          <span class="dot"></span>
+          <span id="liveCount">142 listening live</span>
+          <span class="countries" id="liveCountries">• India, USA, Nigeria, Philippines</span>
+        </div>
+        <div class="user-pill">
+          <span id="userStatus">Demo User</span>
+          <button id="toggleProBtn" class="btn-outline-sm">Enable Pro (Demo)</button>
+        </div>
+      </header>
+
+      <!-- HOME VIEW -->
+      <section id="view-home" class="view active">
+        <div class="hero">
+          <div class="hero-tag">VERIFIED AI • FOUNDER STAMP</div>
+          <h1>Music for Listeners.<br />Audio for Every Industry.</h1>
+          <p>Stream unlimited curated AI tracks for <strong>1 Pi/month</strong>. Download with a blockchain-backed commercial license from <strong>0.1 Pi/track</strong>.</p>
+          <div class="mode-pills">
+            <button class="pill active" data-section="all">All</button>
+            <button class="pill" data-section="listen">Listen</button>
+            <button class="pill" data-section="work">For Work & Industries</button>
+          </div>
+        </div>
+        <h2 class="section-title">Featured Tracks</h2>
+        <div id="homeTracks" class="track-grid"></div>
+      </section>
+
+      <!-- EXPLORE VIEW -->
+      <section id="view-explore" class="view">
+        <h2 class="section-title">Explore & Filter</h2>
+        <input type="text" id="searchInput" class="search-bar" placeholder="Search by title, mood, or industry (e.g. YouTube, Cafe, Lo-Fi)..." />
+        <div class="filters-row">
+          <select id="filterVocals">
+            <option value="all">Vocals & Instrumental</option>
+            <option value="instrumental">Instrumental Only</option>
+            <option value="vocals">With Vocals</option>
+          </select>
+          <select id="filterMood">
+            <option value="all">All Moods</option>
+            <option value="Calm">Calm</option>
+            <option value="Energetic">Energetic</option>
+            <option value="Inspiring">Inspiring</option>
+            <option value="Dark">Dark</option>
+          </select>
+          <select id="filterDuration">
+            <option value="all">Any Duration</option>
+            <option value="short">Under 1 min</option>
+            <option value="medium">1–3 min</option>
+            <option value="long">3+ min</option>
+          </select>
+          <select id="filterTempo">
+            <option value="all">Any Tempo</option>
+            <option value="slow">Slow (&lt;95 BPM)</option>
+            <option value="mid">Medium (95–120 BPM)</option>
+            <option value="fast">Fast (120+ BPM)</option>
+          </select>
+        </div>
+        <div id="exploreTracks" class="track-grid"></div>
+      </section>
+
+      <!-- LEADERBOARD VIEW -->
+      <section id="view-leaderboard" class="view">
+        <h2 class="section-title">Global Leaderboard</h2>
+        <div class="mode-pills" id="chartTabs">
+          <button class="pill active" data-sort="listens">Most Streamed</button>
+          <button class="pill" data-sort="likes">Most Liked</button>
+          <button class="pill" data-sort="saves">Most Saved</button>
+          <button class="pill" data-sort="downloads">Most Licensed</button>
+        </div>
+        <div id="leaderboardList" class="leaderboard-list"></div>
+      </section>
+
+      <!-- LIBRARY VIEW -->
+      <section id="view-library" class="view">
+        <h2 class="section-title">My Library</h2>
+        <div class="library-block">
+          <h3>Favorites</h3>
+          <div id="favoritesList" class="track-grid"></div>
+        </div>
+        <div class="library-block">
+          <div class="row-between">
+            <h3>My Playlists</h3>
+            <button id="createPlaylistBtn" class="btn-outline-sm">+ New Playlist</button>
+          </div>
+          <div id="playlistsContainer" class="playlists-grid"></div>
+        </div>
+        <div class="library-block">
+          <h3>My Downloads & Commercial Licenses</h3>
+          <div id="licensesList" class="licenses-list"></div>
+        </div>
+      </section>
+
+      <!-- VERIFY VIEW -->
+      <section id="view-verify" class="view">
+        <h2 class="section-title">Verify Track & Pi Blockchain License</h2>
+        <p class="muted">Enter a Track ID (e.g. <code>SNX-001</code>) or a License Code from a buyer's certificate.</p>
+        <div class="verify-box">
+          <input type="text" id="verifyInput" class="search-bar" placeholder="SNX-001 or L8F3K9A2" />
+          <button id="verifyBtn" class="btn-primary">Verify</button>
+        </div>
+        <div id="verifyResult" class="glass-card hidden"></div>
+      </section>
+
+      <!-- PRO VIEW -->
+      <section id="view-pro" class="view">
+        <div class="pro-card glass-card">
+          <div class="hero-tag">SONIX PRO</div>
+          <h2>1 Pi / Month</h2>
+          <p class="muted">Unlimited full-length streaming across Listen & Industry catalogs, favorites, and custom playlists.</p>
+          <ul class="pro-list">
+            <li>✔ Full tracks (non-subscribers get 30s previews)</li>
+            <li>✔ Unlimited playlists & favorites</li>
+            <li>✔ Global Leaderboard & live stats</li>
+            <li>• Commercial downloads are separate (0.1+ Pi per track)</li>
+          </ul>
+          <button id="subscribeBtn" class="btn-primary">Activate Pro (Demo)</button>
+        </div>
+      </section>
+
+      <!-- PROFILE VIEW -->
+      <section id="view-profile" class="view">
+        <div class="glass-card profile-card">
+          <div class="avatar">SG</div>
+          <div>
+            <h2 id="profileName">Demo User</h2>
+            <p class="muted">Founder Referral Code: <strong>shivaguru87</strong></p>
+            <div class="stats-inline" id="profileStats"></div>
+          </div>
+        </div>
+        <button id="shareProfileBtn" class="btn-primary mt-1">Share Profile & Referral</button>
+      </section>
+
+      <!-- FOUNDER ADMIN VIEW -->
+      <section id="view-admin" class="view">
+        <h2 class="section-title">Founder Admin — Add AI Track</h2>
+        <form id="adminForm" class="glass-card admin-form">
+          <input type="text" id="admTitle" placeholder="Track Title" required />
+          <select id="admSection">
+            <option value="listen">Listen (Everyday)</option>
+            <option value="work">For Work & Industries</option>
+          </select>
+          <input type="text" id="admCategory" placeholder="Category (e.g. YouTube, Cafe, Lo-Fi)" required />
+          <select id="admMood">
+            <option value="Calm">Calm</option>
+            <option value="Energetic">Energetic</option>
+            <option value="Inspiring">Inspiring</option>
+            <option value="Dark">Dark</option>
+          </select>
+          <input type="number" id="admBpm" placeholder="BPM (e.g. 110)" value="110" required />
+          <input type="number" id="admPrice" placeholder="Download Price in Pi (min 0.1)" step="0.05" min="0.1" value="0.1" required />
+          <label class="checkbox-row"><input type="checkbox" id="admVocals" /> Contains Vocals</label>
+          <button type="submit" class="btn-primary">Publish Track (Auto SHA-256 Stamp)</button>
+        </form>
+        <div id="adminHashOut" class="muted mt-1"></div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Bottom Persistent Mini-Player -->
+  <footer class="mini-player">
+    <div class="mp-info">
+      <div class="mp-cover" id="mpCover">♪</div>
+      <div>
+        <div id="mpTitle" class="mp-title">Select a track to play</div>
+        <div id="mpMeta" class="mp-meta">Verified AI • Founder Stamp</div>
+      </div>
+    </div>
+    <div class="mp-controls">
+      <button id="mpPlayBtn" class="btn-primary btn-circle">▶</button>
+      <div class="mp-progress"><div id="mpBar" class="mp-bar"></div></div>
+    </div>
+    <div class="mp-actions">
+      <button id="mpShareBtn" class="btn-outline-sm">Share</button>
+      <button id="mpLicenseBtn" class="btn-primary btn-sm">License (0.1+ Pi)</button>
+    </div>
+  </footer>
+
+  <!-- Modal -->
+  <div id="modalOverlay" class="modal-overlay hidden">
+    <div class="modal-card glass-card">
+      <div class="row-between">
+        <h3 id="modalTitle">Notice</h3>
+        <button id="modalClose" class="btn-outline-sm">✕</button>
+      </div>
+      <div id="modalBody" class="modal-body"></div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
