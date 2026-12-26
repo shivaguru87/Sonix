@@ -449,7 +449,7 @@ function syncLiveTopbar() {
 setInterval(() => { if (state.playing) sendHeartbeat(); }, 20000);
 setInterval(refreshRealtimeAnalytics, 12000);
 
-// Playlist Picker (All Playlists + Inline Create)
+// Playlist Picker (All Playlists + Always-Visible Inline Create)
 function openPlaylistPicker(trackId) {
   const t = state.tracks.find(x => x.id === trackId);
   if (!t) return;
@@ -511,7 +511,7 @@ function openPlaylistPicker(trackId) {
   renderRows();
 }
 
-// Create/Edit Playlist Modal: Search-on-Type + Horizontal Side-Scroll Results
+// Create/Edit Playlist Modal: Search-on-Type + Horizontal Side-Scroll + Sticky Save Footer
 function openPlaylistManager(playlistId = null) {
   normalizePlaylists();
   const existing = playlistId ? state.playlists.find(p => p.id === playlistId) : null;
@@ -573,17 +573,18 @@ function openPlaylistManager(playlistId = null) {
     <input id="snxPlSearchInput" class="snx-capsule-input" placeholder="Start typing song name, language, or SNX ID..." />
     <div id="snxSearchStrip" class="snx-hscroll-row"></div>
     <div class="snx-modal-actions">
-      <button id="snxSavePlBtn" class="btn-primary btn-sm">Save Playlist</button>
+      <button id="snxCancelPlBtn" class="btn-outline-sm">Cancel</button>
+      <button id="snxSavePlBtn" class="btn-primary btn-sm">${existing ? "Save Playlist" : "Create Playlist"}</button>
     </div>
   `);
 
-  const searchInput = document.getElementById("snxPlSearchInput");
-  searchInput.addEventListener("input", e => {
+  document.getElementById("snxPlSearchInput").addEventListener("input", e => {
     query = e.target.value;
     paintMatches();
   });
   paintMatches();
 
+  document.getElementById("snxCancelPlBtn").onclick = closeModal;
   document.getElementById("snxSavePlBtn").onclick = () => {
     const name = (document.getElementById("snxPlNameInput")?.value || "").trim() || "Untitled Playlist";
     draft.name = name;
@@ -661,7 +662,6 @@ async function deleteTrack(id) {
   showToast(`Deleted ${id}`); renderAll();
 }
 
-// Founder Edit Track Modal (Keeps SNX-### ID Intact)
 function openEditTrackModal(id) {
   if (!state.founderKey) return openModal("Access Denied", "Founder Login required.");
   const t = state.tracks.find(x => x.id === id);
