@@ -164,6 +164,20 @@
         </div>
       </section>
 
+      <!-- PLAYLIST DETAIL (SPOTIFY-STYLE) -->
+      <section id="view-playlist" class="view">
+        <div class="row-between" style="margin-bottom:14px">
+          <button id="playlistBackBtn" class="btn-outline-sm">← Back to Library</button>
+          <div class="track-actions">
+            <button id="playlistPlayAllBtn" class="btn-primary btn-sm">▶ Play All</button>
+            <button id="playlistShuffleBtn" class="btn-outline-sm">⇄ Shuffle</button>
+            <button id="playlistEditBtn" class="btn-outline-sm">Edit / Add Songs</button>
+          </div>
+        </div>
+        <div id="playlistHero" class="glass-card playlist-hero" style="margin-bottom:18px"></div>
+        <div id="playlistTracksList" class="leaderboard-list"></div>
+      </section>
+
       <!-- VERIFY -->
       <section id="view-verify" class="view">
         <h2 class="section-title">Verify License or Track</h2>
@@ -247,7 +261,7 @@
           <label class="checkbox-row"><input type="checkbox" id="admVocals" /> Contains Vocals</label>
           <label class="muted">Upload MP3 Audio File (required, max ~4 MB):</label>
           <input type="file" id="admFile" accept="audio/mpeg,audio/mp3,audio/*" required />
-          <label class="muted">Upload Cover Art (optional — can also add later):</label>
+          <label class="muted">Upload Cover Art (auto-compressed like Smallcart):</label>
           <input type="file" id="admCover" accept="image/*" />
           <button type="submit" id="admSubmitBtn" class="btn-primary">Upload & Publish Track</button>
         </form>

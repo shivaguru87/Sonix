@@ -40,6 +40,7 @@ const state = {
   section: "all",
   chartSort: "listens",
   langOffset: 0,
+  activePlaylistId: null,
   currentTrackId: localStorage.getItem("sonnix_last_track") || null,
   playing: false,
   loopMode: localStorage.getItem("sonnix_loop_mode") || "all",
@@ -111,6 +112,26 @@ async function sha256File(file) {
   const buf = await file.arrayBuffer();
   const digest = await crypto.subtle.digest("SHA-256", buf);
   return Array.from(new Uint8Array(digest)).slice(0, 16).map(b => b.toString(16).padStart(2, "0")).join("");
+}
+
+// Smallcart-style automatic client-side cover image compression
+async function compressCoverImage(file, maxEdge = 900, quality = 0.82) {
+  if (!file || !file.type.startsWith("image/")) return file;
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, maxEdge / Math.max(bitmap.width, bitmap.height));
+  const width = Math.max(1, Math.round(bitmap.width * scale));
+  const height = Math.max(1, Math.round(bitmap.height * scale));
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d");
+  ctx.drawImage(bitmap, 0, 0, width, height);
+  bitmap.close?.();
+
+  const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/jpeg", quality));
+  if (!blob) return file;
+  const baseName = file.name.replace(/\.[^.]+$/, "") || "cover";
+  return new File([blob], `${baseName}.jpg`, { type: "image/jpeg" });
 }
 
 function openModal(title, html) {
@@ -592,14 +613,91 @@ function openPlaylistManager(playlistId = null) {
     if (idx === -1) state.playlists.push(draft);
     else state.playlists[idx] = draft;
     saveLocal(); renderAll(); closeModal();
+    if (state.activePlaylistId === draft.id) renderPlaylistDetail();
     showToast(`Saved "${name}"`);
   };
 }
 
-function playPlaylist(playlistId) {
+function openPlaylistView(playlistId) {
+  normalizePlaylists();
+  const pl = state.playlists.find(p => p.id === playlistId);
+  if (!pl) return showToast("Playlist not found");
+  state.activePlaylistId = playlistId;
+  renderPlaylistDetail();
+  switchView("playlist");
+}
+
+function renderPlaylistDetail() {
+  const pl = state.playlists.find(p => p.id === state.activePlaylistId);
+  const heroEl = document.getElementById("playlistHero");
+  const listEl = document.getElementById("playlistTracksList");
+  if (!pl || !heroEl || !listEl) return;
+
+  const tracks = pl.tracks.map(id => state.tracks.find(t => t.id === id)).filter(Boolean);
+  const totalSec = tracks.reduce((sum, t) => sum + (Number(t.duration_sec) || 0), 0);
+  const coverTrack = tracks.find(t => t.cover_url) || tracks[0];
+
+  heroEl.innerHTML = `
+    <div style="display:flex;gap:18px;align-items:center;flex-wrap:wrap">
+      <div class="playlist-hero-art">
+        ${coverTrack?.cover_url
+          ? `<img src="${escHtml(coverTrack.cover_url)}" alt="${escHtml(pl.name)}" />`
+          : `<span>♪</span>`}
+      </div>
+      <div>
+        <span class="stamp-pill">PLAYLIST</span>
+        <h2 style="font-size:1.75rem;margin:8px 0 4px">${escHtml(pl.name)}</h2>
+        <div class="muted">${tracks.length} tracks • Total ${fmtDur(totalSec)}</div>
+      </div>
+    </div>
+  `;
+
+  if (!tracks.length) {
+    listEl.innerHTML = `<div class="glass-card"><p class="muted">No songs in this playlist yet. Click <strong>Edit / Add Songs</strong> above to add tracks.</p></div>`;
+    return;
+  }
+
+  const queueIds = tracks.map(t => t.id);
+  listEl.innerHTML = tracks.map((t, idx) => {
+    const isPlaying = t.id === state.currentTrackId && state.playing;
+    return `
+      <div class="glass-card lb-row ${t.id === state.currentTrackId ? "playing-row" : ""}">
+        <div style="display:flex;align-items:center;gap:12px;min-width:0;flex:1">
+          <span class="muted" style="width:24px;text-align:center;font-weight:700">${idx + 1}</span>
+          <div style="min-width:0">
+            <strong>${escHtml(t.title)}</strong>
+            <div class="muted" style="font-size:0.8rem">${escHtml(t.id)} • ${escHtml(t.language || "Instrumental")} • ${escHtml(t.category || "")} • ${fmtDur(t.duration_sec)}</div>
+          </div>
+        </div>
+        <div class="track-actions">
+          <button class="btn-primary btn-sm" onclick="playFromContext('${escHtml(t.id)}','${encodeURIComponent(JSON.stringify(queueIds))}','Playlist: ${escHtml(pl.name)}')">${isPlaying ? "Playing" : "Play"}</button>
+          <button class="btn-outline-sm" onclick="removeTrackFromPlaylist('${escHtml(pl.id)}','${escHtml(t.id)}')">Remove</button>
+        </div>
+      </div>`;
+  }).join("");
+}
+
+function removeTrackFromPlaylist(playlistId, trackId) {
+  const pl = state.playlists.find(p => p.id === playlistId);
+  if (!pl) return;
+  pl.tracks = pl.tracks.filter(id => id !== trackId);
+  saveLocal(); renderAll(); renderPlaylistDetail();
+  showToast("Removed from playlist");
+}
+
+function playPlaylist(playlistId, shuffleFirst = false) {
   const pl = state.playlists.find(p => p.id === playlistId);
   if (!pl || !pl.tracks.length) return showToast("Playlist is empty");
-  playTrack(pl.tracks[0], pl.tracks, `Playlist: ${pl.name}`);
+  const ids = [...pl.tracks];
+  if (shuffleFirst) {
+    state.shuffle = true;
+    for (let i = ids.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [ids[i], ids[j]] = [ids[j], ids[i]];
+    }
+    saveLocal();
+  }
+  playTrack(ids[0], ids, `Playlist: ${pl.name}`);
 }
 
 function toggleFavorite(id) {
@@ -687,7 +785,7 @@ function openEditTrackModal(id) {
       <input type="number" id="edDuration" value="${Number(t.duration_sec || 0)}" min="1" />
       <input type="number" id="edPrice" value="${Number(t.download_price_pi || 0.1)}" step="0.05" min="0.1" required />
       <label class="checkbox-row"><input type="checkbox" id="edVocals" ${t.has_vocals ? "checked" : ""} /> Contains Vocals</label>
-      <label class="muted">Replace Cover Art (optional):</label>
+      <label class="muted">Replace Cover Art (auto-compressed like Smallcart):</label>
       <input type="file" id="edCoverFile" accept="image/*" />
       <label class="muted">Replace Audio File (optional):</label>
       <input type="file" id="edAudioFile" accept="audio/*" />
@@ -707,9 +805,10 @@ function openEditTrackModal(id) {
       let coverUrl = t.cover_url || null;
       let audioUrl = t.audio_url || null;
       let masterHash = t.master_hash || null;
-      const coverFile = document.getElementById("edCoverFile").files[0];
-      if (coverFile) {
-        statusEl.textContent = "Uploading cover...";
+      const rawCover = document.getElementById("edCoverFile").files[0];
+      if (rawCover) {
+        statusEl.textContent = "Compressing & uploading cover...";
+        const coverFile = await compressCoverImage(rawCover);
         const up = await fetch(`/api/upload?filename=${encodeURIComponent("cover-" + id + "-" + coverFile.name)}`, { method: "POST", headers: { "x-founder-key": state.founderKey }, body: coverFile });
         const upData = await up.json();
         if (!up.ok) throw new Error(upData.error || "Cover upload failed");
@@ -765,9 +864,11 @@ function editTrackCover(id) {
   state.editingCoverTrackId = id; rowCoverInput.value = ""; rowCoverInput.click();
 }
 rowCoverInput.addEventListener("change", async e => {
-  const file = e.target.files[0]; const id = state.editingCoverTrackId;
-  if (!file || !id) return;
+  const rawFile = e.target.files[0]; const id = state.editingCoverTrackId;
+  if (!rawFile || !id) return;
   try {
+    showToast("Compressing cover...");
+    const file = await compressCoverImage(rawFile);
     const upRes = await fetch(`/api/upload?filename=${encodeURIComponent("cover-" + id + "-" + file.name)}`, { method: "POST", headers: { "x-founder-key": state.founderKey }, body: file });
     const upData = await upRes.json();
     if (!upRes.ok) throw new Error(upData.error || "Cover upload failed");
@@ -914,19 +1015,30 @@ function renderAll() {
 
   const favTracks = state.tracks.filter(t => state.favorites.includes(t.id));
   document.getElementById("favoritesList").innerHTML = favTracks.map((t, i) => trackCardHTML(t, i, favTracks.map(x => x.id), "Favorites")).join("") || `<p class="muted">No favorites yet.</p>`;
-  document.getElementById("playlistsContainer").innerHTML = state.playlists.map(pl => `
-    <div class="glass-card">
-      <strong>${escHtml(pl.name)}</strong>
-      <p class="muted">${pl.tracks.length} tracks</p>
-      <div class="track-actions mt-1">
-        <button class="btn-primary btn-sm" onclick="playPlaylist('${escHtml(pl.id)}')">Play All</button>
-        <button class="btn-outline-sm" onclick="openPlaylistManager('${escHtml(pl.id)}')">Edit / Add Songs</button>
-      </div>
-    </div>`).join("");
+  document.getElementById("playlistsContainer").innerHTML = state.playlists.map(pl => {
+    const firstCover = pl.tracks.map(id => state.tracks.find(t => t.id === id)?.cover_url).find(Boolean);
+    return `
+      <div class="glass-card playlist-card" onclick="openPlaylistView('${escHtml(pl.id)}')">
+        <div class="playlist-card-art">
+          ${firstCover
+            ? `<img src="${escHtml(firstCover)}" alt="${escHtml(pl.name)}" />`
+            : `<span>♪</span>`}
+        </div>
+        <strong>${escHtml(pl.name)}</strong>
+        <p class="muted">${pl.tracks.length} tracks</p>
+        <div class="track-actions mt-1" onclick="event.stopPropagation()">
+          <button class="btn-primary btn-sm" onclick="playPlaylist('${escHtml(pl.id)}')">Play All</button>
+          <button class="btn-outline-sm" onclick="openPlaylistManager('${escHtml(pl.id)}')">Edit / Add Songs</button>
+        </div>
+      </div>`;
+  }).join("");
   document.getElementById("licensesList").innerHTML = state.licenses.map(l => `<div class="glass-card"><strong>${escHtml(l.title)}</strong> — <code>${l.code}</code> • Memo: <code>${l.memo}</code> • ${l.pricePi} Pi</div>`).join("") || `<p class="muted">No commercial licenses purchased yet.</p>`;
   document.getElementById("profileStats").innerHTML = `<span>${state.favorites.length} Favorites</span><span>${state.playlists.length} Playlists</span><span>${state.licenses.length} Licenses</span>`;
   document.getElementById("userStatus").textContent = hasProAccess() ? "Demo User • PRO" : "Demo User";
   document.getElementById("toggleProBtn").textContent = hasProAccess() ? "Pro Active (Demo)" : "Enable Pro (Demo)";
+  if (state.activePlaylistId && document.getElementById("view-playlist")?.classList.contains("active")) {
+    renderPlaylistDetail();
+  }
 }
 
 document.getElementById("langPrevBtn")?.addEventListener("click", () => { state.langOffset = Math.max(0, state.langOffset - 4); renderCategoryCarousel(); });
@@ -944,7 +1056,7 @@ document.getElementById("adminForm").onsubmit = async e => {
   const btn = document.getElementById("admSubmitBtn");
   const out = document.getElementById("adminHashOut");
   const file = document.getElementById("admFile").files[0];
-  const coverFile = document.getElementById("admCover")?.files?.[0] || null;
+  const rawCoverFile = document.getElementById("admCover")?.files?.[0] || null;
   if (!file) return;
   const langSel = document.getElementById("admLanguage").value;
   const language = langSel === "__custom__" ? (document.getElementById("admCustomLanguage").value.trim() || "Other") : langSel;
@@ -956,7 +1068,9 @@ document.getElementById("adminForm").onsubmit = async e => {
     const upData = await upRes.json();
     if (!upRes.ok) throw new Error(upData.error || "Audio upload failed");
     let coverUrl = null;
-    if (coverFile) {
+    if (rawCoverFile) {
+      out.textContent = "Compressing & uploading cover art...";
+      const coverFile = await compressCoverImage(rawCoverFile);
       const covRes = await fetch(`/api/upload?filename=${encodeURIComponent("cover-" + coverFile.name)}`, { method: "POST", headers: { "x-founder-key": state.founderKey }, body: coverFile });
       const covData = await covRes.json();
       if (!covRes.ok) throw new Error(covData.error || "Cover upload failed");
@@ -1007,6 +1121,10 @@ document.getElementById("mpLicenseBtn").onclick = () => state.tracks.length && l
 document.getElementById("toggleProBtn").onclick = () => { setDemoPro(!state.isPro); showToast(state.isPro ? "Demo Pro saved permanently" : "Demo Pro off"); };
 document.getElementById("subscribeBtn").onclick = () => { setDemoPro(true); openModal("Sonnix Pro Activated", "Unlimited full-length streaming is saved permanently in this browser."); };
 document.getElementById("createPlaylistBtn").onclick = () => openPlaylistManager(null);
+document.getElementById("playlistBackBtn")?.addEventListener("click", () => switchView("library"));
+document.getElementById("playlistPlayAllBtn")?.addEventListener("click", () => state.activePlaylistId && playPlaylist(state.activePlaylistId, false));
+document.getElementById("playlistShuffleBtn")?.addEventListener("click", () => state.activePlaylistId && playPlaylist(state.activePlaylistId, true));
+document.getElementById("playlistEditBtn")?.addEventListener("click", () => state.activePlaylistId && openPlaylistManager(state.activePlaylistId));
 document.getElementById("shareProfileBtn").onclick = () => state.tracks.length && shareTrack(state.tracks[0].id);
 document.getElementById("verifyBtn").onclick = () => {
   const q = document.getElementById("verifyInput").value.trim().toUpperCase();
