@@ -288,6 +288,63 @@
       <div id="modalBody" class="modal-body"></div>
     </div>
   </div>
+  <!-- NEON TOASTS -->
+  <div id="snxToastWrap" class="snx-toast-wrap"></div>
+
+  <!-- SPOTIFY-STYLE FULLSCREEN PLAYER -->
+  <div id="snxFullPlayer" class="snx-fullplayer hidden">
+    <div class="snx-fp-top">
+      <button id="fpCloseBtn" class="snx-icon-btn">▼ Minimize</button>
+      <div id="fpContextLabel" class="muted">Queue</div>
+      <button id="fpAddPlaylistBtn" class="snx-icon-btn">+ Playlist</button>
+    </div>
+    <div class="snx-fp-body">
+      <img id="fpArt" class="snx-fp-art" alt="Cover" />
+      <div>
+        <h2 id="fpTitle">Select a track</h2>
+        <div id="fpMeta" class="muted">Ready</div>
+      </div>
+      <div class="snx-fp-seek-row">
+        <span id="fpCurrentTime">0:00</span>
+        <input id="fpSeek" type="range" min="0" max="100" value="0" step="0.1" />
+        <span id="fpTotalTime">0:00</span>
+      </div>
+      <div class="snx-fp-controls">
+        <button id="fpShuffleBtn" class="snx-icon-btn" title="Shuffle">⇄</button>
+        <button id="fpPrevBtn" class="snx-icon-btn" title="Previous">⏮</button>
+        <button id="fpPlayBtn" class="snx-fp-play-btn" title="Play/Pause">▶</button>
+        <button id="fpNextBtn" class="snx-icon-btn" title="Next">⏭</button>
+        <button id="fpLoopBtn" class="snx-icon-btn" title="Loop">🔁</button>
+      </div>
+      <div class="snx-fp-vol-row">
+        <button id="fpMuteBtn" class="snx-icon-btn">🔊</button>
+        <input id="fpVolume" type="range" min="0" max="1" step="0.01" value="0.9" />
+      </div>
+      <div class="glass-card">
+        <div class="row-between">
+          <strong>Up Next</strong>
+          <span id="fpQueueCount" class="muted">0 tracks</span>
+        </div>
+        <div id="fpQueueList" class="snx-queue-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- NEON CONFIRM / PROMPT MODAL -->
+  <div id="snxActionBackdrop" class="snx-modal-backdrop hidden">
+    <div class="snx-neon-card">
+      <div class="snx-modal-header">
+        <h3 id="snxActionTitle">Confirm</h3>
+        <button id="snxActionClose" class="snx-icon-btn">✕</button>
+      </div>
+      <div id="snxActionBody"></div>
+      <div class="snx-modal-actions">
+        <button id="snxActionCancel" class="btn-outline-sm">Cancel</button>
+        <button id="snxActionOk" class="btn-primary btn-sm">Confirm</button>
+      </div>
+    </div>
+  </div>
+
 
   <script src="app.js"></script>
 </body>
