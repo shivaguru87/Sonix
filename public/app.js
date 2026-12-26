@@ -8,7 +8,7 @@ const GRADS = [
 ];
 
 const LANG_CARDS = [
-  "Instrumental", "English", "Tamil", "Hindi", "Punjabi",
+  "Instrumental", "English", "Tamil", "Malayalam", "Hindi", "Punjabi",
   "Spanish", "Arabic", "French", "Japanese", "Korean"
 ];
 
@@ -897,7 +897,8 @@ function selectBgmCard() {
 function renderCategoryCarousel() {
   const wrap = document.getElementById("homeCategoryCards");
   if (!wrap) return;
-  const visible = LANG_CARDS.slice(state.langOffset, state.langOffset + 4);
+  const pageSize = 5;
+  const visible = LANG_CARDS.slice(state.langOffset, state.langOffset + pageSize);
   document.getElementById("langPageLabel").textContent = `${state.langOffset + 1}–${state.langOffset + visible.length} of ${LANG_CARDS.length}`;
   const langHTML = visible.map((lang, i) => {
     const count = state.tracks.filter(t => (t.language || "Instrumental") === lang).length;
@@ -1041,8 +1042,8 @@ function renderAll() {
   }
 }
 
-document.getElementById("langPrevBtn")?.addEventListener("click", () => { state.langOffset = Math.max(0, state.langOffset - 4); renderCategoryCarousel(); });
-document.getElementById("langNextBtn")?.addEventListener("click", () => { state.langOffset = Math.min(LANG_CARDS.length - 4, state.langOffset + 4); renderCategoryCarousel(); });
+document.getElementById("langPrevBtn")?.addEventListener("click", () => { state.langOffset = Math.max(0, state.langOffset - 5); renderCategoryCarousel(); });
+document.getElementById("langNextBtn")?.addEventListener("click", () => { state.langOffset = Math.min(LANG_CARDS.length - 5, state.langOffset + 5); renderCategoryCarousel(); });
 document.getElementById("admLanguage").addEventListener("change", e => document.getElementById("admCustomLanguage").classList.toggle("hidden", e.target.value !== "__custom__"));
 document.getElementById("admFile").addEventListener("change", e => {
   const file = e.target.files[0]; if (!file) return;
