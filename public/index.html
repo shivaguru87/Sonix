@@ -78,14 +78,14 @@
           </div>
         </div>
         <div class="row-between">
-  <h2 class="section-title">Browse by Language & BGM</h2>
-  <div class="carousel-controls">
-    <button id="langPrevBtn" class="btn-outline-sm">← Prev</button>
-    <span id="langPageLabel" class="muted">1–4 of 10</span>
-    <button id="langNextBtn" class="btn-outline-sm">Next →</button>
-  </div>
-</div>
-<div id="homeCategoryCards" class="track-grid"></div>
+          <h2 class="section-title">Browse by Language & BGM</h2>
+          <div class="carousel-controls">
+            <button id="langPrevBtn" class="btn-outline-sm">← Prev</button>
+            <span id="langPageLabel" class="muted">1–4 of 10</span>
+            <button id="langNextBtn" class="btn-outline-sm">Next →</button>
+          </div>
+        </div>
+        <div id="homeCategoryCards" class="track-grid"></div>
         <h2 class="section-title">Featured Tracks</h2>
         <div id="homeTracks" class="track-grid"></div>
       </section>
@@ -206,10 +206,10 @@
         <div id="licensesList" class="licenses-list"></div>
       </section>
 
-      <!-- FOUNDER ADMIN (Hidden & Server-Protected) -->
+      <!-- FOUNDER ADMIN -->
       <section id="view-admin" class="view">
         <h2 class="section-title">Founder Admin — Upload AI Track</h2>
-          <form id="adminForm" class="glass-card admin-form">
+        <form id="adminForm" class="glass-card admin-form">
           <input type="text" id="admTitle" placeholder="Track Title (e.g. Halla Gulla)" required />
           <select id="admType">
             <option value="song">Song</option>
@@ -278,16 +278,17 @@
     </div>
   </div>
 
-  <!-- MODAL -->
+  <!-- NEON MODAL -->
   <div id="modalOverlay" class="modal-overlay hidden">
     <div class="glass-card modal-card">
       <div class="row-between">
         <h3 id="modalTitle">Modal</h3>
-        <button id="modalClose" class="btn-outline-sm">✕</button>
+        <button id="modalClose" class="snx-icon-btn">✕</button>
       </div>
       <div id="modalBody" class="modal-body"></div>
     </div>
   </div>
+
   <!-- NEON TOASTS -->
   <div id="snxToastWrap" class="snx-toast-wrap"></div>
 
@@ -344,7 +345,6 @@
       </div>
     </div>
   </div>
-
 
   <script src="app.js"></script>
 </body>
