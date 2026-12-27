@@ -20,10 +20,13 @@ export default async function handler(req, res) {
   const sql = getSql();
 
   try {
-    const { track_id, action, license } = req.body || {};
+    const { track_id, action, license, device_type } = req.body || {};
     if (!track_id || !ALLOWED[action]) {
       return res.status(400).json({ error: "Invalid track_id or action" });
     }
+
+    const country = req.headers["x-vercel-ip-country"] || req.headers["cf-ipcountry"] || "Global";
+    const region = req.headers["x-vercel-ip-country-region"] || "Unknown";
 
     let rows;
     if (action === "listen") {
@@ -38,12 +41,34 @@ export default async function handler(req, res) {
       rows = await sql`UPDATE tracks SET saves = saves + 1 WHERE id = ${track_id} RETURNING *`;
     } else if (action === "download") {
       rows = await sql`UPDATE tracks SET downloads = downloads + 1 WHERE id = ${track_id} RETURNING *`;
-      if (license?.code) {
+
+      try {
         await sql`
-          INSERT INTO track_licenses (code, track_id, title, price_pi, memo, txid, master_hash)
-          VALUES (${license.code}, ${track_id}, ${license.title}, ${Number(license.pricePi) || 0.1}, ${license.memo}, ${license.txid}, ${license.hash || null})
-          ON CONFLICT (code) DO NOTHING
+          INSERT INTO download_events (track_id, country, region, device_type)
+          VALUES (${track_id}, ${country}, ${region}, ${device_type || "Desktop"})
         `;
+      } catch {}
+
+      if (license?.code) {
+        try {
+          await sql`
+            INSERT INTO track_licenses (code, track_id, title, price_pi, memo, txid, master_hash, country, region)
+            VALUES (${license.code}, ${track_id}, ${license.title}, ${Number(license.pricePi) || 0.1}, ${license.memo}, ${license.txid}, ${license.hash || null}, ${country}, ${region})
+            ON CONFLICT (code) DO NOTHING
+          `;
+        } catch {
+          await sql`
+            INSERT INTO track_licenses (code, track_id, title, price_pi, memo, txid, master_hash)
+            VALUES (${license.code}, ${track_id}, ${license.title}, ${Number(license.pricePi) || 0.1}, ${license.memo}, ${license.txid}, ${license.hash || null})
+            ON CONFLICT (code) DO NOTHING
+          `;
+        }
+        try {
+          await sql`
+            INSERT INTO activity_log (event_type, track_id, track_title, details, country, region)
+            VALUES ('license_issued', ${track_id}, ${license.title || track_id}, ${`${Number(license.pricePi) || 0.1} Pi • ${license.code}`}, ${country}, ${region})
+          `;
+        } catch {}
       }
     }
 

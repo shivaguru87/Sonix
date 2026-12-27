@@ -14,11 +14,19 @@ function isFounder(req) {
   return given === expected;
 }
 
+async function logActivity(sql, eventType, trackId, trackTitle, details = "") {
+  try {
+    await sql`
+      INSERT INTO activity_log (event_type, track_id, track_title, details)
+      VALUES (${eventType}, ${trackId || null}, ${trackTitle || null}, ${details || null})
+    `;
+  } catch {}
+}
+
 export default async function handler(req, res) {
   const sql = getSql();
 
   try {
-    // GET is public for catalog; ?verify=1 checks Founder key
     if (req.method === "GET") {
       if (req.query.verify === "1") {
         return res.status(isFounder(req) ? 200 : 401).json({ ok: isFounder(req) });
@@ -62,24 +70,41 @@ export default async function handler(req, res) {
         )
         RETURNING *
       `;
+      await logActivity(sql, "track_added", created.id, created.title, `${language} • ${track_type}`);
       return res.status(201).json({ track: created });
     }
 
-    // PATCH: Add or replace cover_url on any existing track
     if (req.method === "PATCH") {
       if (!isFounder(req)) {
         return res.status(401).json({ error: "Unauthorized: Founder key required." });
       }
-      const { id, cover_url } = req.body || {};
+      const body = req.body || {};
+      const { id } = body;
       if (!id) return res.status(400).json({ error: "Track id is required" });
+
+      const [current] = await sql`SELECT * FROM tracks WHERE id = ${id}`;
+      if (!current) return res.status(404).json({ error: "Track not found" });
 
       const [updated] = await sql`
         UPDATE tracks
-        SET cover_url = ${cover_url || null}
+        SET
+          title = ${body.title ?? current.title},
+          track_type = ${body.track_type ?? current.track_type},
+          primary_section = ${body.primary_section ?? current.primary_section},
+          category = ${body.category ?? current.category},
+          language = ${body.language ?? current.language},
+          mood = ${body.mood ?? current.mood},
+          bpm = ${body.bpm !== undefined ? Number(body.bpm) : current.bpm},
+          duration_sec = ${body.duration_sec !== undefined ? Number(body.duration_sec) : current.duration_sec},
+          download_price_pi = ${body.download_price_pi !== undefined ? Math.max(0.1, Number(body.download_price_pi)) : current.download_price_pi},
+          has_vocals = ${body.has_vocals !== undefined ? Boolean(body.has_vocals) : current.has_vocals},
+          cover_url = ${body.cover_url !== undefined ? body.cover_url : current.cover_url},
+          audio_url = ${body.audio_url !== undefined ? body.audio_url : current.audio_url},
+          master_hash = ${body.master_hash !== undefined ? body.master_hash : current.master_hash}
         WHERE id = ${id}
         RETURNING *
       `;
-      if (!updated) return res.status(404).json({ error: "Track not found" });
+      await logActivity(sql, "track_updated", updated.id, updated.title, "Metadata/cover updated");
       return res.status(200).json({ track: updated });
     }
 
@@ -91,10 +116,11 @@ export default async function handler(req, res) {
       const id = req.query.id;
       if (!id) return res.status(400).json({ error: "Track id is required" });
 
-      const [existing] = await sql`SELECT audio_url, cover_url FROM tracks WHERE id = ${id}`;
+      const [existing] = await sql`SELECT id, title, audio_url, cover_url FROM tracks WHERE id = ${id}`;
       if (!existing) return res.status(404).json({ error: "Track not found" });
 
       await sql`DELETE FROM tracks WHERE id = ${id}`;
+      await logActivity(sql, "track_deleted", existing.id, existing.title, "Removed from catalog");
       for (const blobUrl of [existing.audio_url, existing.cover_url]) {
         if (blobUrl && blobUrl.includes("blob.vercel-storage.com")) {
           try { await del(blobUrl); } catch (e) { console.warn("Blob delete skipped:", e.message); }

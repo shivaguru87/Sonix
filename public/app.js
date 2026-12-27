@@ -32,6 +32,16 @@ const sessionId = (() => {
   if (!id) {
     id = "snx_" + Math.random().toString(36).slice(2, 12);
     sessionStorage.setItem("sonnix_session_id", id);
+const deviceType = (() => {
+  const ua = navigator.userAgent || "";
+  if (/android/i.test(ua)) return "Android";
+  if (/iphone|ipad|ipod/i.test(ua)) return "iOS";
+  return "Desktop";
+})();
+
+let fullAnalyticsData = null;
+const expandedAnalyticsCards = new Set(["live"]);
+let downloadSubTab = "top5"; // "top5" | "country" | "region"
   }
   return id;
 })();
@@ -249,7 +259,7 @@ async function persistEngage(trackId, action, license = null) {
     const res = await fetch("/api/engage", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ track_id: trackId, action, license })
+      body: JSON.stringify({ track_id: trackId, action, license, device_type: deviceType })
     });
     if (!res.ok) return;
     const data = await res.json();
@@ -498,7 +508,12 @@ async function sendHeartbeat() {
     const res = await fetch("/api/analytics/heartbeat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ session_id: sessionId, track_id: state.playing ? state.currentTrackId : null, is_playing: state.playing })
+      body: JSON.stringify({
+  session_id: sessionId,
+  track_id: state.playing ? state.currentTrackId : null,
+  is_playing: state.playing,
+  device_type: deviceType
+})
     });
     if (res.ok) {
       const data = await res.json();
@@ -509,6 +524,114 @@ async function sendHeartbeat() {
     }
   } catch {}
 }
+
+async function loadFullAnalytics() {
+  try {
+    const res = await fetch("/api/analytics/full");
+    if (!res.ok) return;
+    fullAnalyticsData = await res.json();
+    renderAnalyticsTab();
+  } catch {}
+}
+
+function toggleAnalyticsCard(key) {
+  if (expandedAnalyticsCards.has(key)) expandedAnalyticsCards.delete(key);
+  else expandedAnalyticsCards.add(key);
+  renderAnalyticsTab();
+}
+
+function renderAnalyticsTab() {
+  const grid = document.getElementById("analyticsCardsGrid");
+  if (!grid) return;
+
+  const d = fullAnalyticsData;
+  const liveCount = state.playing ? Math.max(1, state.liveCount) : (d?.live_listeners?.count ?? state.liveCount ?? 0);
+  const liveCountries = d?.countries?.live || [];
+  const allCountries = d?.countries?.all_time || [];
+  const licTotal = d?.licenses?.total ?? state.licenses.length;
+  const licIssued = d?.licenses?.issued_verified ?? 0;
+  const licPi = d?.licenses?.total_pi_earned ?? 0;
+  const dlTotal = d?.downloads?.total ?? state.tracks.reduce((s, t) => s + (t.downloads || 0), 0);
+  const dlCountries = d?.downloads?.by_country || [];
+  const dlRegions = d?.downloads?.by_region || [];
+  const top5 = d?.downloads?.top5 || [...state.tracks].sort((a, b) => (b.downloads || 0) - (a.downloads || 0)).slice(0, 5);
+  const songsTotal = d?.songs?.total ?? state.tracks.length;
+  const added = d?.songs?.added || { today: 0, week: 0, month: 0, year: 0 };
+  const deleted = d?.songs?.deleted || { today: 0, week: 0, month: 0, year: 0 };
+  const devLive = d?.devices?.live || { Android: 0, iOS: 0, Desktop: 0 };
+  const devAll = d?.devices?.all_time || { Android: 0, iOS: 0, Desktop: 0 };
+  const devTotal = d?.devices?.total_opens ?? 0;
+
+  const pillList = (arr) => arr.length
+    ? arr.map(([k, v]) => `<span class="analytics-pill">${escHtml(k)} - ${v}</span>`).join("")
+    : `<span class="muted">No data yet</span>`;
+
+  const card = (key, title, value, sub, bodyHtml) => `
+    <div class="glass-card analytics-exp-card" onclick="toggleAnalyticsCard('${key}')">
+      <div class="analytics-exp-top">
+        <div>
+          <div class="metric-label">${title}</div>
+          <div class="analytics-exp-value">${value}</div>
+          <div class="analytics-exp-sub">${sub}</div>
+        </div>
+        <span class="btn-outline-sm">${expandedAnalyticsCards.has(key) ? "Hide" : "Expand"}</span>
+      </div>
+      ${expandedAnalyticsCards.has(key) ? `<div class="analytics-panel" onclick="event.stopPropagation()">${bodyHtml}</div>` : ""}
+    </div>
+  `;
+
+  grid.innerHTML = [
+    card("live", "1. Live Listeners", `${liveCount}`, "globally active now", `
+      <div class="muted">Regions: ${escHtml(d?.live_listeners?.regions_label || state.liveRegions)}</div>
+      <div class="muted">All-time listens: ${d?.totals?.listens ?? state.tracks.reduce((s, t) => s + (t.listens || 0), 0)}</div>
+    `),
+    card("countries", "2. All Countries", `${allCountries.length}`, `Live: ${liveCountries.length} • All-time: ${allCountries.length}`, `
+      <div class="muted">All-time</div>
+      <div class="analytics-pill-row">${pillList(allCountries)}</div>
+      <div class="muted">Live right now</div>
+      <div class="analytics-pill-row">${pillList(liveCountries)}</div>
+    `),
+    card("licenses", "3. Total Licenses", `${licTotal}`, `Issued (verified): ${licIssued} • ${licPi} Pi`, `
+      <div class="analytics-grid-2">
+        <div>Issued (verified): <strong>${licIssued}</strong></div>
+        <div>Demo / local: <strong>${d?.licenses?.demo_or_local ?? state.licenses.length}</strong></div>
+        <div>Total Pi earned: <strong>${licPi} Pi</strong></div>
+      </div>
+    `),
+    card("downloads", "4. Total Downloads", `${dlTotal}`, "Expand for Top 5 tabs, country & region", `
+      <div class="analytics-sub-tabs">
+        <button class="btn-outline-sm ${downloadSubTab === "top5" ? "active" : ""}" onclick="downloadSubTab='top5';renderAnalyticsTab()">Top 5 Songs</button>
+        <button class="btn-outline-sm ${downloadSubTab === "country" ? "active" : ""}" onclick="downloadSubTab='country';renderAnalyticsTab()">By Country</button>
+        <button class="btn-outline-sm ${downloadSubTab === "region" ? "active" : ""}" onclick="downloadSubTab='region';renderAnalyticsTab()">By Region</button>
+      </div>
+      ${
+        downloadSubTab === "top5"
+          ? top5.map((t, i) => `<div class="muted">#${i + 1} <strong>${escHtml(t.title)}</strong> — ${t.downloads || 0} downloads</div>`).join("") || `<div class="muted">No downloads yet</div>`
+          : downloadSubTab === "country"
+            ? `<div class="analytics-pill-row">${pillList(dlCountries)}</div>`
+            : `<div class="analytics-pill-row">${pillList(dlRegions)}</div>`
+      }
+    `),
+    card("songs", "5. Total Songs", `${songsTotal}`, "Added & deleted timeline", `
+      <div class="analytics-grid-2">
+        <div><strong>Added</strong></div><div><strong>Deleted</strong></div>
+        <div>Today: ${added.today}</div><div>Today: ${deleted.today}</div>
+        <div>Last 7 days: ${added.week}</div><div>Last 7 days: ${deleted.week}</div>
+        <div>This month: ${added.month}</div><div>This month: ${deleted.month}</div>
+        <div>This year: ${added.year}</div><div>This year: ${deleted.year}</div>
+      </div>
+    `),
+    card("devices", "6. All Devices", `${devTotal}`, "App opens (start to current)", `
+      <div class="analytics-grid-2">
+        <div><strong>All-Time Opens</strong></div><div><strong>Live Now</strong></div>
+        <div>Android: ${devAll.Android || 0}</div><div>Android: ${devLive.Android || 0}</div>
+        <div>iOS: ${devAll.iOS || 0}</div><div>iOS: ${devLive.iOS || 0}</div>
+        <div>Desktop: ${devAll.Desktop || 0}</div><div>Desktop: ${devLive.Desktop || 0}</div>
+      </div>
+    `)
+  ].join("");
+}
+
 async function refreshRealtimeAnalytics() {
   try {
     const res = await fetch("/api/analytics/summary");
@@ -1267,6 +1390,11 @@ document.getElementById("adminForm").onsubmit = async e => {
 document.querySelectorAll(".nav-btn").forEach(btn => btn.onclick = () => {
   if (btn.dataset.view === "admin" && !state.founderKey) return openModal("Access Denied", "Founder Login required.");
   switchView(btn.dataset.view);
+  if (btn.dataset.view === "analytics") loadFullAnalytics();
+});
+document.getElementById("refreshAnalyticsBtn")?.addEventListener("click", () => {
+  loadFullAnalytics();
+  showToast("Analytics refreshed");
 });
 document.querySelectorAll(".hero .pill").forEach(p => p.onclick = () => {
   document.querySelectorAll(".hero .pill").forEach(x => x.classList.remove("active"));
