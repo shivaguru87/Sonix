@@ -57,7 +57,7 @@
       <header class="topbar">
         <div class="live-pulse">
           <span class="dot"></span>
-          <span id="liveCount">142</span> listening live • <span class="countries" id="liveRegions">India, USA, Nigeria, Philippines</span>
+          <span id="liveCount">0</span> listening live • <span class="countries" id="liveRegions">Waiting for active listeners</span>
         </div>
         <div class="user-pill">
           <span id="userStatus">Demo User</span>
@@ -77,11 +77,32 @@
             <button class="pill" data-section="work">For Work & Industries</button>
           </div>
         </div>
+
+        <!-- Compact 4-Metric Analytics Strip -->
+        <div id="homeAnalyticsStrip" class="analytics-strip">
+          <div class="glass-card metric-card">
+            <div class="metric-label">Live Listeners</div>
+            <div id="metricLive" class="metric-value">0</div>
+          </div>
+          <div class="glass-card metric-card">
+            <div class="metric-label">Total Listens</div>
+            <div id="metricListens" class="metric-value">0</div>
+          </div>
+          <div class="glass-card metric-card">
+            <div class="metric-label">Total Licenses</div>
+            <div id="metricLicenses" class="metric-value">0</div>
+          </div>
+          <div class="glass-card metric-card">
+            <div class="metric-label">Top Track</div>
+            <div id="metricTopTrack" class="metric-value metric-text">—</div>
+          </div>
+        </div>
+
         <div class="row-between">
           <h2 class="section-title">Browse by Language & BGM</h2>
           <div class="carousel-controls">
             <button id="langPrevBtn" class="btn-outline-sm">← Prev</button>
-            <span id="langPageLabel" class="muted">1–4 of 10</span>
+            <span id="langPageLabel" class="muted">1–6 of 12</span>
             <button id="langNextBtn" class="btn-outline-sm">Next →</button>
           </div>
         </div>
@@ -95,13 +116,23 @@
         <h2 class="section-title">Explore Catalog</h2>
         <input type="text" id="searchInput" class="search-bar" placeholder="Search tracks, industries, moods, languages..." />
         <div class="filters-row">
+          <select id="filterType">
+            <option value="all">All Types</option>
+            <option value="song">Songs</option>
+            <option value="bgm">BGM / Scores</option>
+            <option value="beat_sample">Beat Samples</option>
+          </select>
+          <select id="filterCategory">
+            <option value="all">All Categories</option>
+          </select>
           <select id="filterLanguage">
             <option value="all">All Languages</option>
             <option value="Instrumental">Instrumental</option>
             <option value="English">English</option>
             <option value="Tamil">Tamil</option>
-	    <option value="Malayalam">Malayalam</option>
+            <option value="Malayalam">Malayalam</option>
             <option value="Hindi">Hindi</option>
+            <option value="Multilingual">Multilingual</option>
             <option value="Punjabi">Punjabi</option>
             <option value="Spanish">Spanish</option>
             <option value="Arabic">Arabic</option>
@@ -240,8 +271,9 @@
             <option value="Instrumental">Instrumental</option>
             <option value="English">English</option>
             <option value="Tamil">Tamil</option>
-	    <option value="Malayalam">Malayalam</option>
+            <option value="Malayalam">Malayalam</option>
             <option value="Hindi">Hindi</option>
+            <option value="Multilingual">Multilingual</option>
             <option value="Punjabi">Punjabi</option>
             <option value="Spanish">Spanish</option>
             <option value="Arabic">Arabic</option>
@@ -278,14 +310,16 @@
   <!-- MINI PLAYER -->
   <div class="mini-player">
     <div class="mp-info">
-      <div class="mp-cover">♪</div>
+      <div class="mp-cover"><img id="mpCoverImg" src="/assets/default-cover.jpg" alt="Sonnix cover" /></div>
       <div>
         <div id="mpTitle" class="mp-title">Select a track</div>
         <div id="mpMeta" class="mp-meta">Ready to play</div>
       </div>
     </div>
     <div class="mp-controls">
-      <button id="mpPlayBtn" class="btn-primary btn-circle">▶</button>
+      <button id="mpPrevBtn" class="btn-outline-sm btn-circle" title="Previous">⏮</button>
+      <button id="mpPlayBtn" class="btn-primary btn-circle" title="Play/Pause">▶</button>
+      <button id="mpNextBtn" class="btn-outline-sm btn-circle" title="Next">⏭</button>
       <div class="mp-progress"><div id="mpBar" class="mp-bar"></div></div>
     </div>
     <div class="mp-actions">
@@ -316,7 +350,7 @@
       <button id="fpAddPlaylistBtn" class="snx-icon-btn">+ Playlist</button>
     </div>
     <div class="snx-fp-body">
-      <img id="fpArt" class="snx-fp-art" alt="Cover" />
+      <img id="fpArt" class="snx-fp-art" src="/assets/default-cover.jpg" alt="Cover" />
       <div>
         <h2 id="fpTitle">Select a track</h2>
         <div id="fpMeta" class="muted">Ready</div>

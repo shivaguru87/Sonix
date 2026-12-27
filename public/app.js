@@ -1,5 +1,7 @@
 const REFERRAL_CODE = "shivaguru87";
 const REFERRAL_LINK = `https://minepi.com/${REFERRAL_CODE}`;
+const DEFAULT_COVER_URL = "/assets/default-cover.jpg";
+
 const GRADS = [
   "linear-gradient(135deg,#00f0ff,#1d4ed8)",
   "linear-gradient(135deg,#8b5cf6,#ec4899)",
@@ -7,9 +9,9 @@ const GRADS = [
   "linear-gradient(135deg,#f59e0b,#8b5cf6)"
 ];
 
-const LANG_CARDS = [
-  "Instrumental", "English", "Tamil", "Malayalam", "Hindi", "Punjabi",
-  "Spanish", "Arabic", "French", "Japanese", "Korean"
+const DEFAULT_LANG_CARDS = [
+  "Instrumental", "English", "Tamil", "Malayalam", "Hindi", "Multilingual",
+  "Punjabi", "Spanish", "Arabic", "French", "Japanese", "Korean"
 ];
 
 const LOOP_MODES = ["off", "all", "one"];
@@ -52,15 +54,73 @@ const state = {
   listenCountedForTrack: null,
   listenTimerSec: 0,
   editingCoverTrackId: null,
+  editingCardKey: null,
+  customLanguages: loadLocal("sonnix_custom_languages", []),
+  cardCovers: loadLocal("sonnix_card_covers", {}),
   favorites: loadLocal("sonnix_favorites", []),
   playlists: loadLocal("sonnix_playlists", [{ id: "pl_my_picks", name: "My Picks", tracks: [] }]),
   licenses: loadLocal("sonnix_licenses", []),
   tracks: [],
-  liveCount: 142,
-  liveRegions: "India, USA, Nigeria, Philippines"
+  liveCount: 0,
+  liveRegions: "Waiting for active listeners"
 };
 
 audioEl.volume = state.volume;
+
+function getLangCards() {
+  const merged = [...DEFAULT_LANG_CARDS];
+  state.customLanguages.forEach(lang => {
+    const clean = String(lang || "").trim();
+    if (!clean) return;
+    if (!merged.some(x => x.toLowerCase() === clean.toLowerCase())) {
+      const hindiIdx = merged.findIndex(x => x.toLowerCase() === "hindi");
+      if (hindiIdx !== -1) merged.splice(hindiIdx + 1, 0, clean);
+      else merged.push(clean);
+    }
+  });
+  return merged;
+}
+
+function registerLanguage(lang) {
+  const clean = String(lang || "").trim();
+  if (!clean || clean === "__custom__") return;
+  const exists = getLangCards().some(x => x.toLowerCase() === clean.toLowerCase());
+  if (!exists) {
+    state.customLanguages.push(clean);
+    localStorage.setItem("sonnix_custom_languages", JSON.stringify(state.customLanguages));
+  }
+  syncLanguageSelects(clean);
+}
+
+function syncLanguageSelects(selectedValue = null) {
+  const langs = getLangCards();
+  const filterSel = document.getElementById("filterLanguage");
+  if (filterSel) {
+    const prev = filterSel.value || "all";
+    filterSel.innerHTML = `<option value="all">All Languages</option>` +
+      langs.map(l => `<option value="${escHtml(l)}">${escHtml(l)}</option>`).join("");
+    filterSel.value = langs.includes(prev) ? prev : "all";
+  }
+
+  const admSel = document.getElementById("admLanguage");
+  if (admSel) {
+    const prev = selectedValue || admSel.value || "Instrumental";
+    admSel.innerHTML =
+      langs.map(l => `<option value="${escHtml(l)}">${escHtml(l)}</option>`).join("") +
+      `<option value="__custom__">+ Custom Language (add new)...</option>`;
+    admSel.value = langs.includes(prev) ? prev : "Instrumental";
+  }
+}
+
+function syncCategoryFilter() {
+  const catSel = document.getElementById("filterCategory");
+  if (!catSel) return;
+  const prev = catSel.value || "all";
+  const cats = [...new Set(state.tracks.map(t => (t.category || "").trim()).filter(Boolean))];
+  catSel.innerHTML = `<option value="all">All Categories</option>` +
+    cats.map(c => `<option value="${escHtml(c)}">${escHtml(c)}</option>`).join("");
+  catSel.value = cats.includes(prev) ? prev : "all";
+}
 
 function hasProAccess() { return Boolean(state.isPro); }
 function setDemoPro(enabled) {
@@ -79,6 +139,8 @@ function saveLocal() {
   localStorage.setItem("sonnix_loop_mode", state.loopMode);
   localStorage.setItem("sonnix_shuffle", state.shuffle ? "true" : "false");
   localStorage.setItem("sonnix_volume", String(state.volume));
+  localStorage.setItem("sonnix_custom_languages", JSON.stringify(state.customLanguages));
+  localStorage.setItem("sonnix_card_covers", JSON.stringify(state.cardCovers));
   if (state.currentTrackId) localStorage.setItem("sonnix_last_track", state.currentTrackId);
 }
 
@@ -213,6 +275,7 @@ function syncFounderUI() {
   document.getElementById("adminNavBtn").classList.toggle("hidden", !unlocked);
   document.getElementById("founderLoginBtn").classList.toggle("hidden", unlocked);
   document.getElementById("founderLogoutBtn").classList.toggle("hidden", !unlocked);
+  renderCategoryCarousel();
 }
 document.getElementById("founderLoginBtn").onclick = async () => {
   const key = await snxConfirm({ title: "Founder Login", message: "Enter Founder Admin Key:", okText: "Unlock", inputPlaceholder: "Founder Admin Key" });
@@ -238,11 +301,12 @@ function pausePlayback() { audioEl.pause(); state.playing = false; syncPlayerUI(
 
 function updateMediaSession(t) {
   if (!("mediaSession" in navigator) || !t) return;
+  const art = t.cover_url || DEFAULT_COVER_URL;
   navigator.mediaSession.metadata = new MediaMetadata({
     title: t.title,
     artist: `${t.id} • ${t.language || "Instrumental"}`,
     album: `Sonnix • ${t.category || "AI Music"}`,
-    artwork: t.cover_url ? [{ src: t.cover_url, sizes: "512x512", type: "image/jpeg" }] : []
+    artwork: [{ src: art, sizes: "512x512", type: "image/jpeg" }]
   });
   navigator.mediaSession.setActionHandler("play", () => playTrack(t.id));
   navigator.mediaSession.setActionHandler("pause", () => pausePlayback());
@@ -349,11 +413,12 @@ function syncPlayerUI() {
   document.getElementById("mpTitle").textContent = title;
   document.getElementById("mpMeta").textContent = meta;
   document.getElementById("mpPlayBtn").textContent = state.playing ? "⏸" : "▶";
-  const mpCover = document.querySelector(".mini-player .mp-cover");
-  if (mpCover) {
-    mpCover.innerHTML = t?.cover_url
-      ? `<img src="${escHtml(t.cover_url)}" alt="${escHtml(t.title)}" style="width:100%;height:100%;object-fit:cover" />`
-      : "♪";
+
+  const coverUrl = t?.cover_url || DEFAULT_COVER_URL;
+  const mpCoverImg = document.getElementById("mpCoverImg");
+  if (mpCoverImg) {
+    mpCoverImg.src = coverUrl;
+    mpCoverImg.alt = t ? t.title : "Sonnix cover";
   }
 
   const fp = document.getElementById("snxFullPlayer");
@@ -369,8 +434,10 @@ function syncPlayerUI() {
     document.getElementById("fpMuteBtn").textContent = state.muted || state.volume === 0 ? "🔇" : "🔊";
     document.getElementById("fpVolume").value = String(state.muted ? 0 : state.volume);
     const fpArt = document.getElementById("fpArt");
-    if (t?.cover_url) { fpArt.src = t.cover_url; fpArt.style.opacity = "1"; }
-    else { fpArt.removeAttribute("src"); fpArt.style.opacity = "0.25"; }
+    if (fpArt) {
+      fpArt.src = coverUrl;
+      fpArt.style.opacity = "1";
+    }
   }
 }
 
@@ -394,6 +461,7 @@ audioEl.addEventListener("timeupdate", () => {
       state.listenCountedForTrack = t.id;
       t.listens = (t.listens || 0) + 1;
       persistEngage(t.id, "listen");
+      renderAnalyticsStrip();
     }
   }
   if (!pro && audioEl.currentTime >= 30) {
@@ -424,7 +492,7 @@ document.querySelector(".mini-player")?.addEventListener("click", e => {
   if (!e.target.closest("button")) openFullPlayer();
 });
 
-// Real-time heartbeat & analytics
+// Real-time heartbeat & analytics (actual listening counts only)
 async function sendHeartbeat() {
   try {
     const res = await fetch("/api/analytics/heartbeat", {
@@ -435,8 +503,9 @@ async function sendHeartbeat() {
     if (res.ok) {
       const data = await res.json();
       if (typeof data.live_count === "number") state.liveCount = data.live_count;
-      if (data.regions) state.liveRegions = data.regions;
+      if (typeof data.regions === "string" && data.regions.trim()) state.liveRegions = data.regions;
       syncLiveTopbar();
+      renderAnalyticsStrip();
     }
   } catch {}
 }
@@ -446,7 +515,7 @@ async function refreshRealtimeAnalytics() {
     if (!res.ok) return;
     const data = await res.json();
     if (typeof data.live_count === "number") state.liveCount = data.live_count;
-    if (data.regions) state.liveRegions = data.regions;
+    if (typeof data.regions === "string" && data.regions.trim()) state.liveRegions = data.regions;
     if (Array.isArray(data.tracks)) {
       data.tracks.forEach(remote => {
         const local = state.tracks.find(t => t.id === remote.id);
@@ -461,11 +530,28 @@ async function refreshRealtimeAnalytics() {
       renderAll();
     }
     syncLiveTopbar();
+    renderAnalyticsStrip();
   } catch {}
 }
 function syncLiveTopbar() {
-  document.getElementById("liveCount").textContent = String(state.liveCount);
-  document.getElementById("liveRegions").textContent = state.liveRegions;
+  const activeCount = state.playing ? Math.max(1, state.liveCount) : state.liveCount;
+  document.getElementById("liveCount").textContent = String(activeCount);
+  document.getElementById("liveRegions").textContent = activeCount > 0 ? state.liveRegions : "No active listeners";
+}
+function renderAnalyticsStrip() {
+  const activeCount = state.playing ? Math.max(1, state.liveCount) : state.liveCount;
+  const totalListens = state.tracks.reduce((sum, t) => sum + (Number(t.listens) || 0), 0);
+  const totalLicenses = state.tracks.reduce((sum, t) => sum + (Number(t.downloads) || 0), 0);
+  const topTrack = [...state.tracks].sort((a, b) => (b.listens || 0) - (a.listens || 0))[0];
+
+  const elLive = document.getElementById("metricLive");
+  const elListens = document.getElementById("metricListens");
+  const elLicenses = document.getElementById("metricLicenses");
+  const elTop = document.getElementById("metricTopTrack");
+  if (elLive) elLive.textContent = String(activeCount);
+  if (elListens) elListens.textContent = String(totalListens);
+  if (elLicenses) elLicenses.textContent = String(totalLicenses);
+  if (elTop) elTop.textContent = topTrack ? `${topTrack.title} (${topTrack.listens || 0})` : "—";
 }
 setInterval(() => { if (state.playing) sendHeartbeat(); }, 20000);
 setInterval(refreshRealtimeAnalytics, 12000);
@@ -532,7 +618,7 @@ function openPlaylistPicker(trackId) {
   renderRows();
 }
 
-// Create/Edit Playlist Modal: Search-on-Type + Horizontal Side-Scroll + Sticky Save Footer
+// Create/Edit Playlist Modal
 function openPlaylistManager(playlistId = null) {
   normalizePlaylists();
   const existing = playlistId ? state.playlists.find(p => p.id === playlistId) : null;
@@ -640,9 +726,7 @@ function renderPlaylistDetail() {
   heroEl.innerHTML = `
     <div style="display:flex;gap:18px;align-items:center;flex-wrap:wrap">
       <div class="playlist-hero-art">
-        ${coverTrack?.cover_url
-          ? `<img src="${escHtml(coverTrack.cover_url)}" alt="${escHtml(pl.name)}" />`
-          : `<span>♪</span>`}
+        <img src="${escHtml(coverTrack?.cover_url || DEFAULT_COVER_URL)}" alt="${escHtml(pl.name)}" />
       </div>
       <div>
         <span class="stamp-pill">PLAYLIST</span>
@@ -823,6 +907,7 @@ function openEditTrackModal(id) {
         if (!up.ok) throw new Error(upData.error || "Audio upload failed");
         audioUrl = upData.url;
       }
+      const newLang = document.getElementById("edLanguage").value.trim() || "Instrumental";
       const res = await fetch("/api/tracks", {
         method: "PATCH",
         headers: { "Content-Type": "application/json", "x-founder-key": state.founderKey },
@@ -832,7 +917,7 @@ function openEditTrackModal(id) {
           track_type: document.getElementById("edType").value,
           primary_section: document.getElementById("edSection").value,
           category: document.getElementById("edCategory").value.trim(),
-          language: document.getElementById("edLanguage").value.trim() || "Instrumental",
+          language: newLang,
           mood: document.getElementById("edMood").value,
           bpm: Number(document.getElementById("edBpm").value),
           duration_sec: Number(document.getElementById("edDuration").value) || t.duration_sec || 0,
@@ -843,6 +928,7 @@ function openEditTrackModal(id) {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Update failed");
+      registerLanguage(newLang);
       await loadTracks();
       if (state.currentTrackId === t.id && audioUrl) audioEl.src = audioUrl;
       closeModal(); showToast(`Updated ${t.id}`);
@@ -861,22 +947,53 @@ if (!rowCoverInput) {
 }
 function editTrackCover(id) {
   if (!state.founderKey) return openModal("Access Denied", "Founder Login required.");
-  state.editingCoverTrackId = id; rowCoverInput.value = ""; rowCoverInput.click();
+  state.editingCoverTrackId = id; state.editingCardKey = null;
+  rowCoverInput.value = ""; rowCoverInput.click();
+}
+function editCategoryCardCover(cardKey, event) {
+  event?.stopPropagation();
+  if (!state.founderKey) return openModal("Access Denied", "Founder Login required.");
+  state.editingCardKey = cardKey; state.editingCoverTrackId = null;
+  rowCoverInput.value = ""; rowCoverInput.click();
 }
 rowCoverInput.addEventListener("change", async e => {
-  const rawFile = e.target.files[0]; const id = state.editingCoverTrackId;
-  if (!rawFile || !id) return;
+  const rawFile = e.target.files[0];
+  const trackId = state.editingCoverTrackId;
+  const cardKey = state.editingCardKey;
+  if (!rawFile || (!trackId && !cardKey)) return;
   try {
-    showToast("Compressing cover...");
+    showToast("Compressing image...");
     const file = await compressCoverImage(rawFile);
-    const upRes = await fetch(`/api/upload?filename=${encodeURIComponent("cover-" + id + "-" + file.name)}`, { method: "POST", headers: { "x-founder-key": state.founderKey }, body: file });
+    const prefix = cardKey ? `card-${cardKey}-` : `cover-${trackId}-`;
+    const upRes = await fetch(`/api/upload?filename=${encodeURIComponent(prefix + file.name)}`, {
+      method: "POST",
+      headers: { "x-founder-key": state.founderKey },
+      body: file
+    });
     const upData = await upRes.json();
-    if (!upRes.ok) throw new Error(upData.error || "Cover upload failed");
-    const patchRes = await fetch("/api/tracks", { method: "PATCH", headers: { "Content-Type": "application/json", "x-founder-key": state.founderKey }, body: JSON.stringify({ id, cover_url: upData.url }) });
-    if (!patchRes.ok) throw new Error("Saving cover failed");
-    await loadTracks(); showToast(`Cover updated for ${id}`);
-  } catch (err) { openModal("Cover Error", escHtml(err.message)); }
-  finally { state.editingCoverTrackId = null; }
+    if (!upRes.ok) throw new Error(upData.error || "Image upload failed");
+
+    if (cardKey) {
+      state.cardCovers[cardKey] = upData.url;
+      saveLocal();
+      renderCategoryCarousel();
+      showToast(`Updated image for ${cardKey}`);
+    } else {
+      const patchRes = await fetch("/api/tracks", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", "x-founder-key": state.founderKey },
+        body: JSON.stringify({ id: trackId, cover_url: upData.url })
+      });
+      if (!patchRes.ok) throw new Error("Saving cover failed");
+      await loadTracks();
+      showToast(`Cover updated for ${trackId}`);
+    }
+  } catch (err) {
+    openModal("Cover Error", escHtml(err.message));
+  } finally {
+    state.editingCoverTrackId = null;
+    state.editingCardKey = null;
+  }
 });
 
 function selectLanguageCard(lang) {
@@ -897,15 +1014,56 @@ function selectBgmCard() {
 function renderCategoryCarousel() {
   const wrap = document.getElementById("homeCategoryCards");
   if (!wrap) return;
-  const pageSize = 5;
-  const visible = LANG_CARDS.slice(state.langOffset, state.langOffset + pageSize);
-  document.getElementById("langPageLabel").textContent = `${state.langOffset + 1}–${state.langOffset + visible.length} of ${LANG_CARDS.length}`;
+  const cards = getLangCards();
+  const pageSize = 6;
+  const maxOffset = Math.max(0, cards.length - pageSize);
+  if (state.langOffset > maxOffset) state.langOffset = maxOffset;
+  const visible = cards.slice(state.langOffset, state.langOffset + pageSize);
+  const label = document.getElementById("langPageLabel");
+  if (label) {
+    label.textContent = `${state.langOffset + 1}–${state.langOffset + visible.length} of ${cards.length}`;
+  }
+
+  const isFounder = Boolean(state.founderKey);
   const langHTML = visible.map((lang, i) => {
-    const count = state.tracks.filter(t => (t.language || "Instrumental") === lang).length;
-    return `<div class="glass-card category-card" onclick="selectLanguageCard('${lang}')"><div class="track-cover" style="height:82px;background:${GRADS[(state.langOffset + i) % GRADS.length]}"><span class="stamp-pill">${lang}</span><span>${count}</span></div><div class="track-title" style="margin-top:8px">${lang} Music</div><div class="track-meta">Tap to browse ${lang}</div></div>`;
+    const count = state.tracks.filter(t => (t.language || "Instrumental").toLowerCase() === lang.toLowerCase()).length;
+    const cardKey = `lang:${lang}`;
+    const customImg = state.cardCovers[cardKey];
+    const coverStyle = customImg
+      ? `background:url('${escHtml(customImg)}') center/cover no-repeat`
+      : `background:${GRADS[(state.langOffset + i) % GRADS.length]}`;
+    return `
+      <div class="glass-card category-card" onclick="selectLanguageCard('${escHtml(lang)}')">
+        <div class="track-cover" style="height:82px;${coverStyle}">
+          <span class="stamp-pill">${escHtml(lang)}</span>
+          <span>${count}</span>
+        </div>
+        <div class="row-between" style="margin:8px 0 2px">
+          <div class="track-title">${escHtml(lang)} Music</div>
+          ${isFounder ? `<button class="btn-outline-sm" onclick="editCategoryCardCover('${escHtml(cardKey)}', event)">${customImg ? "Replace" : "+ Img"}</button>` : ""}
+        </div>
+        <div class="track-meta">Tap to browse ${escHtml(lang)}</div>
+      </div>`;
   }).join("");
+
   const bgmCount = state.tracks.filter(t => t.track_type === "bgm").length;
-  const bgmHTML = `<div class="glass-card category-card" onclick="selectBgmCard()"><div class="track-cover" style="height:82px;background:linear-gradient(135deg,#0f172a,#00f0ff)"><span class="stamp-pill">BGM</span><span>${bgmCount}</span></div><div class="track-title" style="margin-top:8px">BGM & Scores</div><div class="track-meta">Background music</div></div>`;
+  const bgmKey = "bgm:scores";
+  const bgmImg = state.cardCovers[bgmKey];
+  const bgmStyle = bgmImg
+    ? `background:url('${escHtml(bgmImg)}') center/cover no-repeat`
+    : `background:linear-gradient(135deg,#0f172a,#00f0ff)`;
+  const bgmHTML = `
+    <div class="glass-card category-card" onclick="selectBgmCard()">
+      <div class="track-cover" style="height:82px;${bgmStyle}">
+        <span class="stamp-pill">BGM</span>
+        <span>${bgmCount}</span>
+      </div>
+      <div class="row-between" style="margin:8px 0 2px">
+        <div class="track-title">BGM & Scores</div>
+        ${isFounder ? `<button class="btn-outline-sm" onclick="editCategoryCardCover('${escHtml(bgmKey)}', event)">${bgmImg ? "Replace" : "+ Img"}</button>` : ""}
+      </div>
+      <div class="track-meta">Background music</div>
+    </div>`;
   wrap.innerHTML = langHTML + bgmHTML;
 }
 
@@ -924,7 +1082,7 @@ function getFilteredExploreTracks() {
     if (q && !`${t.title} ${t.category} ${t.mood} ${lang} ${tType}`.toLowerCase().includes(q)) return false;
     if (fType !== "all" && tType !== fType) return false;
     if (fCat !== "all" && (t.category || "") !== fCat) return false;
-    if (fl !== "all" && lang !== fl) return false;
+    if (fl !== "all" && lang.toLowerCase() !== fl.toLowerCase()) return false;
     if (fv === "vocals" && !t.has_vocals) return false;
     if (fv === "instrumental" && t.has_vocals) return false;
     if (fm !== "all" && t.mood !== fm) return false;
@@ -943,9 +1101,8 @@ function trackCardHTML(t, idx, queueIds = null, queueLabel = "Catalog") {
   const grad = GRADS[idx % GRADS.length];
   const typeLabel = t.track_type === "beat_sample" ? "Beat" : (t.track_type === "bgm" ? "BGM" : "Song");
   const qAttr = queueIds ? encodeURIComponent(JSON.stringify(queueIds)) : "";
-  const coverHTML = t.cover_url
-    ? `<div style="position:relative"><img src="${escHtml(t.cover_url)}" class="cover-img" alt="${escHtml(t.title)}" /><div style="position:absolute;bottom:8px;left:8px;right:8px;display:flex;justify-content:space-between;font-size:0.72rem;font-weight:700"><span class="stamp-pill">${escHtml(t.id)} • ${typeLabel}</span><span class="stamp-pill">${fmtDur(t.duration_sec)}</span></div></div>`
-    : `<div class="track-cover" style="background:${grad}"><span class="stamp-pill">${escHtml(t.id)} • ${typeLabel}</span><span>${fmtDur(t.duration_sec)}</span></div>`;
+  const coverSrc = t.cover_url || DEFAULT_COVER_URL;
+  const coverHTML = `<div style="position:relative"><img src="${escHtml(coverSrc)}" class="cover-img" alt="${escHtml(t.title)}" /><div style="position:absolute;bottom:8px;left:8px;right:8px;display:flex;justify-content:space-between;font-size:0.72rem;font-weight:700"><span class="stamp-pill">${escHtml(t.id)} • ${typeLabel}</span><span class="stamp-pill">${fmtDur(t.duration_sec)}</span></div></div>`;
 
   return `
     <div class="glass-card track-card ${t.id === state.currentTrackId ? "playing" : ""}">
@@ -974,6 +1131,8 @@ async function loadTracks() {
     const res = await fetch("/api/tracks");
     const data = await res.json();
     state.tracks = data.tracks || [];
+    state.tracks.forEach(t => { if (t.language) registerLanguage(t.language); });
+    syncCategoryFilter();
     if (!state.queueIds.length && state.tracks.length) state.queueIds = state.tracks.map(t => t.id);
     if (state.currentTrackId) {
       const cur = getCurrentTrack();
@@ -984,7 +1143,7 @@ async function loadTracks() {
 }
 
 function renderAll() {
-  renderCategoryCarousel(); syncLiveTopbar();
+  renderCategoryCarousel(); syncLiveTopbar(); renderAnalyticsStrip();
 
   const homeLabel = state.section === "all" ? "Home • All Tracks" : `Home • ${state.section}`;
   const homeFiltered = state.section === "all" ? state.tracks : state.tracks.filter(t => t.primary_section === state.section);
@@ -1005,7 +1164,7 @@ function renderAll() {
 
   document.getElementById("adminTracksList").innerHTML = state.tracks.map(t => `
     <div class="glass-card lb-row">
-      <div><strong>${escHtml(t.id)} — ${escHtml(t.title)}</strong> <span class="muted">• ${escHtml(t.language || "Instrumental")} • ${t.cover_url ? "Cover ✓" : "No cover"} • ${fmtDur(t.duration_sec)} • ${t.download_price_pi} Pi</span></div>
+      <div><strong>${escHtml(t.id)} — ${escHtml(t.title)}</strong> <span class="muted">• ${escHtml(t.language || "Instrumental")} • ${t.cover_url ? "Cover ✓" : "Default Cover"} • ${fmtDur(t.duration_sec)} • ${t.download_price_pi} Pi</span></div>
       <div class="track-actions">
         <button class="btn-primary btn-sm" onclick="playTrack('${escHtml(t.id)}')">Play</button>
         <button class="btn-outline-sm" onclick="openEditTrackModal('${escHtml(t.id)}')">Edit</button>
@@ -1017,13 +1176,11 @@ function renderAll() {
   const favTracks = state.tracks.filter(t => state.favorites.includes(t.id));
   document.getElementById("favoritesList").innerHTML = favTracks.map((t, i) => trackCardHTML(t, i, favTracks.map(x => x.id), "Favorites")).join("") || `<p class="muted">No favorites yet.</p>`;
   document.getElementById("playlistsContainer").innerHTML = state.playlists.map(pl => {
-    const firstCover = pl.tracks.map(id => state.tracks.find(t => t.id === id)?.cover_url).find(Boolean);
+    const firstCover = pl.tracks.map(id => state.tracks.find(t => t.id === id)?.cover_url).find(Boolean) || DEFAULT_COVER_URL;
     return `
       <div class="glass-card playlist-card" onclick="openPlaylistView('${escHtml(pl.id)}')">
         <div class="playlist-card-art">
-          ${firstCover
-            ? `<img src="${escHtml(firstCover)}" alt="${escHtml(pl.name)}" />`
-            : `<span>♪</span>`}
+          <img src="${escHtml(firstCover)}" alt="${escHtml(pl.name)}" />
         </div>
         <strong>${escHtml(pl.name)}</strong>
         <p class="muted">${pl.tracks.length} tracks</p>
@@ -1042,8 +1199,12 @@ function renderAll() {
   }
 }
 
-document.getElementById("langPrevBtn")?.addEventListener("click", () => { state.langOffset = Math.max(0, state.langOffset - 5); renderCategoryCarousel(); });
-document.getElementById("langNextBtn")?.addEventListener("click", () => { state.langOffset = Math.min(LANG_CARDS.length - 5, state.langOffset + 5); renderCategoryCarousel(); });
+document.getElementById("langPrevBtn")?.addEventListener("click", () => { state.langOffset = Math.max(0, state.langOffset - 6); renderCategoryCarousel(); });
+document.getElementById("langNextBtn")?.addEventListener("click", () => {
+  const maxOffset = Math.max(0, getLangCards().length - 6);
+  state.langOffset = Math.min(maxOffset, state.langOffset + 6);
+  renderCategoryCarousel();
+});
 document.getElementById("admLanguage").addEventListener("change", e => document.getElementById("admCustomLanguage").classList.toggle("hidden", e.target.value !== "__custom__"));
 document.getElementById("admFile").addEventListener("change", e => {
   const file = e.target.files[0]; if (!file) return;
@@ -1095,6 +1256,7 @@ document.getElementById("adminForm").onsubmit = async e => {
     });
     const saveData = await saveRes.json();
     if (!saveRes.ok) throw new Error(saveData.error || "Saving failed");
+    registerLanguage(language);
     out.textContent = `Published ${saveData.track.id} (${saveData.track.title})`;
     e.target.reset(); document.getElementById("admCustomLanguage").classList.add("hidden");
     await loadTracks(); showToast(`Published ${saveData.track.id}`);
@@ -1116,7 +1278,9 @@ document.querySelectorAll("#chartTabs .pill").forEach(p => p.onclick = () => {
 });
 document.getElementById("searchInput").addEventListener("input", renderAll);
 ["filterType", "filterCategory", "filterLanguage", "filterVocals", "filterMood", "filterDuration", "filterTempo"].forEach(id => document.getElementById(id)?.addEventListener("change", renderAll));
+document.getElementById("mpPrevBtn").onclick = prevTrack;
 document.getElementById("mpPlayBtn").onclick = () => state.playing ? pausePlayback() : playTrack(state.currentTrackId || state.tracks[0]?.id);
+document.getElementById("mpNextBtn").onclick = () => nextTrack(false);
 document.getElementById("mpShareBtn").onclick = () => state.tracks.length && shareTrack(state.currentTrackId || state.tracks[0].id);
 document.getElementById("mpLicenseBtn").onclick = () => state.tracks.length && licenseTrack(state.currentTrackId || state.tracks[0].id);
 document.getElementById("toggleProBtn").onclick = () => { setDemoPro(!state.isPro); showToast(state.isPro ? "Demo Pro saved permanently" : "Demo Pro off"); };
@@ -1138,5 +1302,6 @@ document.getElementById("verifyBtn").onclick = () => {
   else out.innerHTML = `<strong>No match found.</strong>`;
 };
 
-syncFounderUI(); syncPlayerUI();
+syncLanguageSelects();
+syncFounderUI(); syncPlayerUI(); renderAnalyticsStrip();
 loadTracks().then(() => { sendHeartbeat(); refreshRealtimeAnalytics(); });
