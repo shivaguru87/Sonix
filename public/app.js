@@ -32,6 +32,10 @@ const sessionId = (() => {
   if (!id) {
     id = "snx_" + Math.random().toString(36).slice(2, 12);
     sessionStorage.setItem("sonnix_session_id", id);
+  }
+  return id;
+})();
+
 const deviceType = (() => {
   const ua = navigator.userAgent || "";
   if (/android/i.test(ua)) return "Android";
@@ -42,9 +46,6 @@ const deviceType = (() => {
 let fullAnalyticsData = null;
 const expandedAnalyticsCards = new Set(["live"]);
 let downloadSubTab = "top5"; // "top5" | "country" | "region"
-  }
-  return id;
-})();
 
 const state = {
   isPro: localStorage.getItem("sonnix_demo_pro") === "true",
@@ -509,11 +510,11 @@ async function sendHeartbeat() {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-  session_id: sessionId,
-  track_id: state.playing ? state.currentTrackId : null,
-  is_playing: state.playing,
-  device_type: deviceType
-})
+        session_id: sessionId,
+        track_id: state.playing ? state.currentTrackId : null,
+        is_playing: state.playing,
+        device_type: deviceType
+      })
     });
     if (res.ok) {
       const data = await res.json();
@@ -526,6 +527,7 @@ async function sendHeartbeat() {
 }
 
 async function loadFullAnalytics() {
+  renderAnalyticsTab();
   try {
     const res = await fetch("/api/analytics/full");
     if (!res.ok) return;
@@ -1221,7 +1223,6 @@ function getFilteredExploreTracks() {
 
 function trackCardHTML(t, idx, queueIds = null, queueLabel = "Catalog") {
   const fav = state.favorites.includes(t.id);
-  const grad = GRADS[idx % GRADS.length];
   const typeLabel = t.track_type === "beat_sample" ? "Beat" : (t.track_type === "bgm" ? "BGM" : "Song");
   const qAttr = queueIds ? encodeURIComponent(JSON.stringify(queueIds)) : "";
   const coverSrc = t.cover_url || DEFAULT_COVER_URL;
@@ -1319,6 +1320,9 @@ function renderAll() {
   document.getElementById("toggleProBtn").textContent = hasProAccess() ? "Pro Active (Demo)" : "Enable Pro (Demo)";
   if (state.activePlaylistId && document.getElementById("view-playlist")?.classList.contains("active")) {
     renderPlaylistDetail();
+  }
+  if (document.getElementById("view-analytics")?.classList.contains("active")) {
+    renderAnalyticsTab();
   }
 }
 
