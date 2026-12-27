@@ -45,11 +45,15 @@ export default async function handler(req, res) {
         AND updated_at > NOW() - INTERVAL '45 seconds'
     `;
 
-    const regions = [
-      ...new Set(activeRows.map((r) => r.region).filter(Boolean))
-    ]
-      .slice(0, 4)
-      .join(", ");
+    const uniqueRegions = [
+  ...new Set(activeRows.map((r) => r.region).filter(Boolean))
+];
+const visibleRegions = uniqueRegions.slice(0, 4);
+const extraRegions = uniqueRegions.length - visibleRegions.length;
+const regions =
+  extraRegions > 0
+    ? `${visibleRegions.join(", ")} +${extraRegions}`
+    : visibleRegions.join(", ");
 
     return res.status(200).json({
       live_count: activeRows.length,
