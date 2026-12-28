@@ -1,6 +1,12 @@
+// Launch switch: set to false for live Pi Network payments without changing UI flows.
+const DEMO_MODE = true;
+
 const REFERRAL_CODE = "shivaguru87";
 const REFERRAL_LINK = `https://minepi.com/${REFERRAL_CODE}`;
 const DEFAULT_COVER_URL = "/assets/default-cover.jpg";
+const PRO_MONTHLY_PI = 1;
+
+const AVATAR_CHOICES = ["🎵", "🎧", "⚡", "👑", "🔥", "🌊"];
 
 const GRADS = [
   "linear-gradient(135deg,#00f0ff,#1d4ed8)",
@@ -45,7 +51,7 @@ const deviceType = (() => {
 
 let fullAnalyticsData = null;
 const expandedAnalyticsCards = new Set(["live"]);
-let downloadSubTab = "top5"; // "top5" | "country" | "region"
+let downloadSubTab = "top5";
 
 const state = {
   isPro: localStorage.getItem("sonnix_demo_pro") === "true",
@@ -68,6 +74,12 @@ const state = {
   editingCardKey: null,
   customLanguages: loadLocal("sonnix_custom_languages", []),
   cardCovers: loadLocal("sonnix_card_covers", {}),
+  profile: loadLocal("sonnix_profile", {
+    displayName: "Shiva@shivaguru87",
+    avatar: "🎵"
+  }),
+  cartTrackIds: loadLocal("sonnix_cart_ids", []),
+  subscriptionHistory: loadLocal("sonnix_sub_history", []),
   favorites: loadLocal("sonnix_favorites", []),
   playlists: loadLocal("sonnix_playlists", [{ id: "pl_my_picks", name: "My Picks", tracks: [] }]),
   licenses: loadLocal("sonnix_licenses", []),
@@ -77,6 +89,18 @@ const state = {
 };
 
 audioEl.volume = state.volume;
+
+function syncModeBadges() {
+  const label = DEMO_MODE ? "DEMO" : "LIVE";
+  const m = document.getElementById("mobileModeBadge");
+  const d = document.getElementById("desktopModeBadge");
+  if (m) m.textContent = label;
+  if (d) d.textContent = label;
+  const subBtn = document.getElementById("subscribeBtn");
+  if (subBtn) subBtn.textContent = DEMO_MODE ? "Activate Pro (Demo)" : "Subscribe (1 Pi / mo)";
+  const buyBtn = document.getElementById("checkoutBuyBtn");
+  if (buyBtn) buyBtn.textContent = DEMO_MODE ? "Complete Purchase (Demo)" : "Pay with Pi Network";
+}
 
 function getLangCards() {
   const merged = [...DEFAULT_LANG_CARDS];
@@ -134,17 +158,14 @@ function syncCategoryFilter() {
 }
 
 function hasProAccess() { return Boolean(state.isPro); }
-function setDemoPro(enabled) {
-  state.isPro = Boolean(enabled);
-  localStorage.setItem("sonnix_demo_pro", state.isPro ? "true" : "false");
-  renderAll();
-  syncPlayerUI();
-}
 
 function saveLocal() {
   localStorage.setItem("sonnix_favorites", JSON.stringify(state.favorites));
   localStorage.setItem("sonnix_playlists", JSON.stringify(state.playlists));
   localStorage.setItem("sonnix_licenses", JSON.stringify(state.licenses));
+  localStorage.setItem("sonnix_cart_ids", JSON.stringify(state.cartTrackIds));
+  localStorage.setItem("sonnix_sub_history", JSON.stringify(state.subscriptionHistory));
+  localStorage.setItem("sonnix_profile", JSON.stringify(state.profile));
   localStorage.setItem("sonnix_queue_ids", JSON.stringify(state.queueIds));
   localStorage.setItem("sonnix_queue_label", state.queueLabel);
   localStorage.setItem("sonnix_loop_mode", state.loopMode);
@@ -152,6 +173,7 @@ function saveLocal() {
   localStorage.setItem("sonnix_volume", String(state.volume));
   localStorage.setItem("sonnix_custom_languages", JSON.stringify(state.customLanguages));
   localStorage.setItem("sonnix_card_covers", JSON.stringify(state.cardCovers));
+  localStorage.setItem("sonnix_demo_pro", state.isPro ? "true" : "false");
   if (state.currentTrackId) localStorage.setItem("sonnix_last_track", state.currentTrackId);
 }
 
@@ -187,7 +209,6 @@ async function sha256File(file) {
   return Array.from(new Uint8Array(digest)).slice(0, 16).map(b => b.toString(16).padStart(2, "0")).join("");
 }
 
-// Smallcart-style automatic client-side cover image compression
 async function compressCoverImage(file, maxEdge = 900, quality = 0.82) {
   if (!file || !file.type.startsWith("image/")) return file;
   const bitmap = await createImageBitmap(file);
@@ -253,6 +274,8 @@ function switchView(viewName) {
   document.querySelector(`.nav-btn[data-view="${viewName}"]`)?.classList.add("active");
   document.getElementById("view-" + viewName)?.classList.add("active");
   closeDrawer();
+  if (viewName === "subscribe") renderCheckoutView();
+  if (viewName === "profile") renderProfileView();
 }
 
 async function persistEngage(trackId, action, license = null) {
@@ -272,12 +295,13 @@ async function persistEngage(trackId, action, license = null) {
   } catch {}
 }
 
-// Drawer
+// Drawer & Mobile Home button
 const sidebar = document.getElementById("sidebar");
 const backdrop = document.getElementById("sidebarBackdrop");
 function closeDrawer() { sidebar.classList.remove("open"); backdrop.classList.add("hidden"); }
 document.getElementById("menuToggle").onclick = () => { sidebar.classList.add("open"); backdrop.classList.remove("hidden"); };
 document.getElementById("menuClose").onclick = closeDrawer;
+document.getElementById("mobileHomeBtn")?.addEventListener("click", () => switchView("home"));
 backdrop.onclick = closeDrawer;
 
 // Founder mode
@@ -477,7 +501,7 @@ audioEl.addEventListener("timeupdate", () => {
   }
   if (!pro && audioEl.currentTime >= 30) {
     pausePlayback();
-    showToast("30s preview ended — activate Pro or open in Pi Browser");
+    showToast("30s preview ended — activate Pro in Sonnix Pro tab");
   }
 });
 audioEl.addEventListener("ended", () => nextTrack(true));
@@ -503,7 +527,333 @@ document.querySelector(".mini-player")?.addEventListener("click", e => {
   if (!e.target.closest("button")) openFullPlayer();
 });
 
-// Real-time heartbeat & analytics (actual listening counts only)
+// Cart & Bundle Discounts (all purchasing happens in Sonnix Pro tab)
+function getCartDiscountRate(count) {
+  if (count >= 3) return 0.20;
+  if (count === 2) return 0.10;
+  return 0;
+}
+
+function getCartPricing() {
+  const tracks = state.cartTrackIds.map(id => state.tracks.find(t => t.id === id)).filter(Boolean);
+  const subtotal = Number(tracks.reduce((s, t) => s + Math.max(0.1, Number(t.download_price_pi || 0.1)), 0).toFixed(4));
+  const rate = getCartDiscountRate(tracks.length);
+  const discount = Number((subtotal * rate).toFixed(4));
+  const total = Number(Math.max(0, subtotal - discount).toFixed(4));
+  return { tracks, subtotal, rate, discount, total };
+}
+
+function addToCheckoutCart(trackId, goToCheckout = false) {
+  if (!state.cartTrackIds.includes(trackId)) {
+    state.cartTrackIds.push(trackId);
+    saveLocal();
+    showToast("Added to Checkout cart");
+  } else {
+    showToast("Already in Checkout cart");
+  }
+  syncCartBadges();
+  renderCheckoutView();
+  if (goToCheckout) switchView("subscribe");
+}
+
+function removeFromCheckoutCart(trackId) {
+  state.cartTrackIds = state.cartTrackIds.filter(id => id !== trackId);
+  saveLocal();
+  syncCartBadges();
+  renderCheckoutView();
+  showToast("Removed from Checkout cart");
+}
+
+function syncCartBadges() {
+  const n = state.cartTrackIds.length;
+  const navBtn = document.getElementById("navProBtn");
+  const mpBtn = document.getElementById("mpCartBtn");
+  if (navBtn) navBtn.textContent = `Sonnix Pro & Checkout (${n})`;
+  if (mpBtn) mpBtn.textContent = `Checkout (${n})`;
+}
+
+function renderCheckoutView() {
+  const listEl = document.getElementById("checkoutItemsList");
+  const sumEl = document.getElementById("checkoutSummary");
+  if (!listEl || !sumEl) return;
+  const { tracks, subtotal, rate, discount, total } = getCartPricing();
+
+  listEl.innerHTML = tracks.length
+    ? tracks.map(t => `
+      <div class="checkout-item-row">
+        <div>
+          <strong>${escHtml(t.title)}</strong>
+          <div class="muted" style="font-size:0.78rem">${escHtml(t.id)} • ${Number(t.download_price_pi || 0.1)} Pi</div>
+        </div>
+        <button class="btn-outline-sm" onclick="removeFromCheckoutCart('${escHtml(t.id)}')">Remove</button>
+      </div>
+    `).join("")
+    : `<p class="muted">No songs in checkout yet. Click <strong>+ Cart</strong> on any track.</p>`;
+
+  sumEl.innerHTML = `
+    <div>Subtotal (${tracks.length} songs): <strong>${subtotal} Pi</strong></div>
+    <div>Bundle Discount (${Math.round(rate * 100)}%): <strong>-${discount} Pi</strong></div>
+    <div>Total Due: <strong style="color:var(--cyan)">${total} Pi</strong></div>
+  `;
+}
+
+async function runPiPaymentFlow({ amountPi, memo, metadata }) {
+  if (DEMO_MODE) {
+    return {
+      txid: "pi_demo_tx_" + Math.random().toString(16).slice(2, 12),
+      mode: "demo"
+    };
+  }
+  if (!window.Pi || typeof window.Pi.createPayment !== "function") {
+    throw new Error("Pi Browser SDK not available. Open Sonnix inside Pi Browser.");
+  }
+  return new Promise((resolve, reject) => {
+    window.Pi.createPayment(
+      { amount: Number(amountPi), memo, metadata },
+      {
+        onReadyForServerApproval: () => {},
+        onReadyForServerCompletion: (paymentId, txid) => resolve({ paymentId, txid, mode: "live" }),
+        onCancel: () => reject(new Error("Payment cancelled")),
+        onError: err => reject(err || new Error("Payment failed"))
+      }
+    );
+  });
+}
+
+async function activateSubscription() {
+  try {
+    const pay = await runPiPaymentFlow({
+      amountPi: PRO_MONTHLY_PI,
+      memo: `SNX|PRO|${state.profile.displayName}`,
+      metadata: { plan: "pro_monthly", buyer: state.profile.displayName }
+    });
+    state.isPro = true;
+    state.subscriptionHistory.unshift({
+      plan: "Sonnix Pro (Monthly)",
+      amountPi: PRO_MONTHLY_PI,
+      txid: pay.txid,
+      mode: pay.mode,
+      date: new Date().toISOString().slice(0, 10),
+      status: "Active"
+    });
+    saveLocal();
+    renderAll();
+    syncPlayerUI();
+    showToast("Sonnix Pro activated");
+    openModal("Sonnix Pro Active", `
+      <p>Plan: <strong>Sonnix Pro (1 Pi/month)</strong></p>
+      <div class="code-box">Tx ID: ${escHtml(pay.txid)}<br>Mode: ${escHtml(pay.mode.toUpperCase())}<br>Final Sale: No refunds once activated.</div>
+    `);
+  } catch (err) {
+    openModal("Subscription Failed", escHtml(err.message));
+  }
+}
+
+async function completeCheckoutPurchase() {
+  const { tracks, rate, total } = getCartPricing();
+  if (!tracks.length) return showToast("Your checkout cart is empty");
+
+  const ok = await snxConfirm({
+    title: "Confirm Final Purchase",
+    message: `Buy <strong>${tracks.length} song(s)</strong> for <strong>${total} Pi</strong> (${Math.round(rate * 100)}% bundle discount).<br><strong>No returns or refunds once bought.</strong>`,
+    okText: "Confirm & Buy"
+  });
+  if (!ok) return;
+
+  try {
+    const bundleId = "BND-" + Math.random().toString(36).slice(2, 8).toUpperCase();
+    const pay = await runPiPaymentFlow({
+      amountPi: total,
+      memo: `SNX|${bundleId}|${tracks.length}`,
+      metadata: { bundle_id: bundleId, track_ids: tracks.map(t => t.id), buyer: state.profile.displayName }
+    });
+
+    for (const t of tracks) {
+      const code = shortId();
+      const unitPi = Math.max(0.1, Number(t.download_price_pi || 0.1));
+      const paidPi = Number((unitPi * (1 - rate)).toFixed(4));
+      const lic = {
+        code,
+        trackId: t.id,
+        title: t.title,
+        pricePi: paidPi,
+        discountPct: Math.round(rate * 100),
+        bundleId,
+        buyer: state.profile.displayName,
+        memo: `SNX|${t.id.replace("SNX-", "")}|${code}`,
+        txid: pay.txid,
+        hash: t.master_hash,
+        date: new Date().toISOString().slice(0, 10)
+      };
+      t.downloads = (t.downloads || 0) + 1;
+      state.licenses.unshift(lic);
+      await persistEngage(t.id, "download", lic);
+    }
+
+    state.cartTrackIds = [];
+    saveLocal();
+    syncCartBadges();
+    renderAll();
+    renderCheckoutView();
+    renderProfileView();
+    openModal("Purchase Complete", `
+      <p>Bundle <strong>${escHtml(bundleId)}</strong> issued for <strong>${tracks.length} track(s)</strong>.</p>
+      <div class="code-box">Total Paid: ${total} Pi (${Math.round(rate * 100)}% off)<br>Tx ID: ${escHtml(pay.txid)}<br>No returns or refunds.</div>
+    `);
+  } catch (err) {
+    openModal("Checkout Failed", escHtml(err.message));
+  }
+}
+
+// Profile editor & rendering
+function openEditProfileModal() {
+  let selectedAvatar = state.profile.avatar || "🎵";
+  openModal("Edit Profile", `
+    <label class="muted">Display Name (e.g. Shiva@shivaguru87)</label>
+    <input id="profNameInput" class="snx-capsule-input" value="${escHtml(state.profile.displayName)}" placeholder="Shiva@shivaguru87" />
+    <label class="muted">Choose a Readymade Avatar</label>
+    <div class="avatar-picker-grid">
+      ${AVATAR_CHOICES.map(av => `<button type="button" class="avatar-choice ${av === selectedAvatar ? "active" : ""}" data-av="${av}">${av}</button>`).join("")}
+    </div>
+    <div class="snx-modal-actions">
+      <button id="profCancelBtn" class="btn-outline-sm">Cancel</button>
+      <button id="profSaveBtn" class="btn-primary btn-sm">Save Profile</button>
+    </div>
+  `);
+
+  document.querySelectorAll(".avatar-choice").forEach(btn => {
+    btn.onclick = () => {
+      selectedAvatar = btn.dataset.av;
+      document.querySelectorAll(".avatar-choice").forEach(x => x.classList.toggle("active", x === btn));
+    };
+  });
+  document.getElementById("profCancelBtn").onclick = closeModal;
+  document.getElementById("profSaveBtn").onclick = () => {
+    const val = (document.getElementById("profNameInput")?.value || "").trim();
+    state.profile.displayName = val || "Shiva@shivaguru87";
+    state.profile.avatar = selectedAvatar;
+    saveLocal();
+    renderAll();
+    renderProfileView();
+    closeModal();
+    showToast("Profile updated");
+  };
+}
+
+function copyLicenseCode(code) {
+  navigator.clipboard?.writeText(code);
+  showToast(`Copied license ${code}`);
+}
+
+function renderProfileView() {
+  const avEl = document.getElementById("profileAvatar");
+  const nameEl = document.getElementById("profileDisplayName");
+  const planEl = document.getElementById("profilePlanBadge");
+  const statsEl = document.getElementById("profileStats");
+  const subHistEl = document.getElementById("subscriptionHistoryList");
+  const licEl = document.getElementById("licensesList");
+  if (!nameEl) return;
+
+  if (avEl) avEl.textContent = state.profile.avatar || "S";
+  nameEl.textContent = state.profile.displayName || "Shiva@shivaguru87";
+  if (planEl) planEl.textContent = hasProAccess() ? "Plan: Sonnix Pro (1 Pi / month • Active)" : "Plan: Free Tier";
+
+  const uniqueSongs = new Set(state.licenses.map(l => l.trackId)).size;
+  if (statsEl) {
+    statsEl.innerHTML = `
+      <span>${uniqueSongs} Songs Bought</span>
+      <span>${state.licenses.length} Licenses</span>
+      <span>${state.favorites.length} Favorites</span>
+      <span>${state.playlists.length} Playlists</span>
+    `;
+  }
+
+  if (subHistEl) {
+    subHistEl.innerHTML = state.subscriptionHistory.length
+      ? state.subscriptionHistory.map(h => `
+        <div class="glass-card lb-row">
+          <div><strong>${escHtml(h.plan)}</strong> • <span class="muted">${escHtml(h.date)}</span></div>
+          <div class="muted">${h.amountPi} Pi • <code>${escHtml(h.txid)}</code> • ${escHtml(h.status)}</div>
+        </div>
+      `).join("")
+      : `<p class="muted">No subscription billing history yet.</p>`;
+  }
+
+  if (licEl) {
+    licEl.innerHTML = state.licenses.length
+      ? state.licenses.map(l => `
+        <div class="glass-card lb-row">
+          <div>
+            <strong>${escHtml(l.title)}</strong> (${escHtml(l.trackId)}) — <code>${escHtml(l.code)}</code>
+            <div class="muted" style="font-size:0.78rem">Memo: <code>${escHtml(l.memo)}</code> • Paid: ${l.pricePi} Pi ${l.discountPct ? `(${l.discountPct}% off)` : ""} • Final sale</div>
+          </div>
+          <button class="btn-outline-sm" onclick="copyLicenseCode('${escHtml(l.code)}')">Copy Code</button>
+        </div>
+      `).join("")
+      : `<p class="muted">No commercial licenses purchased yet.</p>`;
+  }
+}
+
+// Local JSON Backup & Neon Recovery (Founder Admin)
+function exportLocalBackup() {
+  const payload = {
+    app: "sonnix",
+    exported_at: new Date().toISOString(),
+    demo_mode: DEMO_MODE,
+    profile: state.profile,
+    is_pro: state.isPro,
+    favorites: state.favorites,
+    playlists: state.playlists,
+    licenses: state.licenses,
+    subscription_history: state.subscriptionHistory,
+    custom_languages: state.customLanguages,
+    card_covers: state.cardCovers,
+    tracks: state.tracks
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `sonnix-backup-${new Date().toISOString().slice(0, 10)}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+  showToast("Backup JSON downloaded");
+}
+
+async function restoreBackupFile(file) {
+  if (!state.founderKey) return openModal("Access Denied", "Founder Login required.");
+  const out = document.getElementById("backupStatusOut");
+  try {
+    const text = await file.text();
+    const parsed = JSON.parse(text);
+    const tracks = Array.isArray(parsed.tracks) ? parsed.tracks : [];
+    const licenses = Array.isArray(parsed.licenses) ? parsed.licenses : [];
+
+    const res = await fetch("/api/tracks", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-founder-key": state.founderKey },
+      body: JSON.stringify({ action: "restore", tracks, licenses })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Restore failed");
+
+    if (parsed.profile) state.profile = parsed.profile;
+    if (Array.isArray(parsed.favorites)) state.favorites = parsed.favorites;
+    if (Array.isArray(parsed.playlists)) state.playlists = parsed.playlists;
+    if (Array.isArray(parsed.licenses)) state.licenses = parsed.licenses;
+    if (Array.isArray(parsed.subscription_history)) state.subscriptionHistory = parsed.subscription_history;
+    saveLocal();
+    await loadTracks();
+    const msg = `Restored ${data.restored_tracks ?? 0} tracks & ${data.restored_licenses ?? 0} licenses to Neon.`;
+    if (out) out.textContent = msg;
+    showToast(msg);
+  } catch (err) {
+    if (out) out.textContent = `Restore error: ${err.message}`;
+    openModal("Restore Failed", escHtml(err.message));
+  }
+}
+
+// Heartbeat & Analytics
 async function sendHeartbeat() {
   try {
     const res = await fetch("/api/analytics/heartbeat", {
@@ -681,7 +1031,7 @@ function renderAnalyticsStrip() {
 setInterval(() => { if (state.playing) sendHeartbeat(); }, 20000);
 setInterval(refreshRealtimeAnalytics, 12000);
 
-// Playlist Picker (All Playlists + Always-Visible Inline Create)
+// Playlist Picker
 function openPlaylistPicker(trackId) {
   const t = state.tracks.find(x => x.id === trackId);
   if (!t) return;
@@ -743,7 +1093,6 @@ function openPlaylistPicker(trackId) {
   renderRows();
 }
 
-// Create/Edit Playlist Modal
 function openPlaylistManager(playlistId = null) {
   normalizePlaylists();
   const existing = playlistId ? state.playlists.find(p => p.id === playlistId) : null;
@@ -939,22 +1288,6 @@ function shareTrack(id) {
     <div class="snx-modal-actions"><button class="btn-primary btn-sm" id="copyShareBtn">Copy Share Message</button></div>
   `);
   document.getElementById("copyShareBtn").onclick = () => { navigator.clipboard?.writeText(msg); showToast("Copied share message"); };
-}
-function licenseTrack(id) {
-  const t = state.tracks.find(x => x.id === id);
-  if (!t) return;
-  const code = shortId();
-  const memo = `SNX|${t.id.replace("SNX-", "")}|${code}`;
-  const txid = "pi_demo_tx_" + Math.random().toString(16).slice(2, 12);
-  const lic = { code, trackId: t.id, title: t.title, pricePi: t.download_price_pi, memo, txid, hash: t.master_hash };
-  t.downloads = (t.downloads || 0) + 1;
-  state.licenses.unshift(lic);
-  saveLocal(); persistEngage(id, "download", lic);
-  openModal("Commercial License (Demo)", `
-    <p><strong>${escHtml(t.title)}</strong> (${escHtml(t.id)})</p>
-    <div class="code-box">License Code: ${code}<br>Memo: ${memo}<br>Amount: ${t.download_price_pi} Pi<br>Tx ID: ${txid}</div>
-  `);
-  renderAll();
 }
 
 async function deleteTrack(id) {
@@ -1223,6 +1556,7 @@ function getFilteredExploreTracks() {
 
 function trackCardHTML(t, idx, queueIds = null, queueLabel = "Catalog") {
   const fav = state.favorites.includes(t.id);
+  const inCart = state.cartTrackIds.includes(t.id);
   const typeLabel = t.track_type === "beat_sample" ? "Beat" : (t.track_type === "bgm" ? "BGM" : "Song");
   const qAttr = queueIds ? encodeURIComponent(JSON.stringify(queueIds)) : "";
   const coverSrc = t.cover_url || DEFAULT_COVER_URL;
@@ -1240,7 +1574,7 @@ function trackCardHTML(t, idx, queueIds = null, queueLabel = "Catalog") {
         <button class="btn-outline-sm" onclick="toggleFavorite('${escHtml(t.id)}')">${fav ? "♥ Saved" : "♡ Fav"}</button>
         <button class="btn-outline-sm" onclick="openPlaylistPicker('${escHtml(t.id)}')">+ List</button>
         <button class="btn-outline-sm" onclick="shareTrack('${escHtml(t.id)}')">Share</button>
-        <button class="btn-outline-sm" onclick="licenseTrack('${escHtml(t.id)}')">${Number(t.download_price_pi)} Pi</button>
+        <button class="${inCart ? "btn-primary btn-sm" : "btn-outline-sm"}" onclick="addToCheckoutCart('${escHtml(t.id)}', false)">${inCart ? "✓ In Cart" : `+ Cart (${Number(t.download_price_pi)} Pi)`}</button>
       </div>
     </div>`;
 }
@@ -1267,6 +1601,8 @@ async function loadTracks() {
 }
 
 function renderAll() {
+  syncModeBadges();
+  syncCartBadges();
   renderCategoryCarousel(); syncLiveTopbar(); renderAnalyticsStrip();
 
   const homeLabel = state.section === "all" ? "Home • All Tracks" : `Home • ${state.section}`;
@@ -1314,10 +1650,13 @@ function renderAll() {
         </div>
       </div>`;
   }).join("");
-  document.getElementById("licensesList").innerHTML = state.licenses.map(l => `<div class="glass-card"><strong>${escHtml(l.title)}</strong> — <code>${l.code}</code> • Memo: <code>${l.memo}</code> • ${l.pricePi} Pi</div>`).join("") || `<p class="muted">No commercial licenses purchased yet.</p>`;
-  document.getElementById("profileStats").innerHTML = `<span>${state.favorites.length} Favorites</span><span>${state.playlists.length} Playlists</span><span>${state.licenses.length} Licenses</span>`;
-  document.getElementById("userStatus").textContent = hasProAccess() ? "Demo User • PRO" : "Demo User";
-  document.getElementById("toggleProBtn").textContent = hasProAccess() ? "Pro Active (Demo)" : "Enable Pro (Demo)";
+
+  document.getElementById("userStatus").textContent = `${state.profile.displayName || "Shiva@shivaguru87"}${hasProAccess() ? " • PRO" : ""}`;
+  document.getElementById("toggleProBtn").textContent = hasProAccess() ? "Pro Active" : "Enable Pro";
+
+  renderProfileView();
+  renderCheckoutView();
+
   if (state.activePlaylistId && document.getElementById("view-playlist")?.classList.contains("active")) {
     renderPlaylistDetail();
   }
@@ -1391,6 +1730,16 @@ document.getElementById("adminForm").onsubmit = async e => {
   finally { btn.disabled = false; btn.textContent = "Upload & Publish Track"; }
 };
 
+document.getElementById("exportBackupBtn")?.addEventListener("click", exportLocalBackup);
+document.getElementById("importBackupBtn")?.addEventListener("click", () => {
+  const inp = document.getElementById("backupFileInput");
+  if (inp) { inp.value = ""; inp.click(); }
+});
+document.getElementById("backupFileInput")?.addEventListener("change", e => {
+  const file = e.target.files?.[0];
+  if (file) restoreBackupFile(file);
+});
+
 document.querySelectorAll(".nav-btn").forEach(btn => btn.onclick = () => {
   if (btn.dataset.view === "admin" && !state.founderKey) return openModal("Access Denied", "Founder Login required.");
   switchView(btn.dataset.view);
@@ -1414,9 +1763,13 @@ document.getElementById("mpPrevBtn").onclick = prevTrack;
 document.getElementById("mpPlayBtn").onclick = () => state.playing ? pausePlayback() : playTrack(state.currentTrackId || state.tracks[0]?.id);
 document.getElementById("mpNextBtn").onclick = () => nextTrack(false);
 document.getElementById("mpShareBtn").onclick = () => state.tracks.length && shareTrack(state.currentTrackId || state.tracks[0].id);
-document.getElementById("mpLicenseBtn").onclick = () => state.tracks.length && licenseTrack(state.currentTrackId || state.tracks[0].id);
-document.getElementById("toggleProBtn").onclick = () => { setDemoPro(!state.isPro); showToast(state.isPro ? "Demo Pro saved permanently" : "Demo Pro off"); };
-document.getElementById("subscribeBtn").onclick = () => { setDemoPro(true); openModal("Sonnix Pro Activated", "Unlimited full-length streaming is saved permanently in this browser."); };
+document.getElementById("mpCartBtn").onclick = () => switchView("subscribe");
+document.getElementById("toggleProBtn").onclick = () => switchView("subscribe");
+document.getElementById("subscribeBtn").onclick = activateSubscription;
+document.getElementById("clearCartBtn").onclick = () => { state.cartTrackIds = []; saveLocal(); syncCartBadges(); renderCheckoutView(); showToast("Cart cleared"); };
+document.getElementById("checkoutBuyBtn").onclick = completeCheckoutPurchase;
+document.getElementById("editProfileBtn").onclick = openEditProfileModal;
+document.getElementById("goCheckoutFromProfileBtn").onclick = () => switchView("subscribe");
 document.getElementById("createPlaylistBtn").onclick = () => openPlaylistManager(null);
 document.getElementById("playlistBackBtn")?.addEventListener("click", () => switchView("library"));
 document.getElementById("playlistPlayAllBtn")?.addEventListener("click", () => state.activePlaylistId && playPlaylist(state.activePlaylistId, false));

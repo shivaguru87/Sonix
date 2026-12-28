@@ -201,7 +201,7 @@ body {
 
 .hero p {
   color: var(--muted);
-  max-width: 600px;
+  max-width: 640px;
   margin-bottom: 18px;
 }
 
@@ -415,7 +415,7 @@ select,
   gap: 12px;
 }
 
-/* ===== Playlist Cards & Spotify-Style Playlist View ===== */
+/* ===== Playlist Cards & View ===== */
 .playlist-card {
   cursor: pointer;
   display: flex;
@@ -472,8 +472,11 @@ select,
   margin: 12px 0;
 }
 
-.pro-card {
-  max-width: 460px;
+/* ===== Pro & Checkout Layout ===== */
+.pro-layout {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 16px;
 }
 
 .pro-list {
@@ -483,6 +486,45 @@ select,
   line-height: 1.7;
 }
 
+.checkout-items {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.checkout-item-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border);
+}
+
+.checkout-summary {
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+  margin-bottom: 10px;
+  font-size: 0.9rem;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.final-sale-note {
+  font-size: 0.8rem;
+  color: #fbbf24;
+  background: rgba(251, 191, 36, 0.1);
+  border: 1px solid rgba(251, 191, 36, 0.35);
+  border-radius: 10px;
+  padding: 8px 12px;
+  margin-bottom: 12px;
+}
+
+/* ===== Profile & Avatars ===== */
 .profile-card {
   display: flex;
   align-items: center;
@@ -490,15 +532,37 @@ select,
 }
 
 .avatar {
-  width: 58px;
-  height: 58px;
+  width: 62px;
+  height: 62px;
   border-radius: 50%;
   background: var(--grad);
   display: grid;
   place-items: center;
   font-weight: 900;
   color: #050608;
+  font-size: 1.45rem;
+  flex-shrink: 0;
+}
+
+.avatar-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.avatar-choice {
+  padding: 10px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text);
   font-size: 1.2rem;
+  cursor: pointer;
+}
+
+.avatar-choice.active {
+  border-color: var(--cyan);
+  background: rgba(0, 240, 255, 0.16);
 }
 
 .stats-inline {
@@ -629,7 +693,7 @@ select,
   gap: 8px;
 }
 
-/* ===== Global Neon Square Popup System (70% max, sticky actions, zero bleed) ===== */
+/* ===== Global Neon Square Popup System ===== */
 .modal-overlay,
 .snx-modal-backdrop {
   position: fixed;
@@ -711,7 +775,6 @@ select,
   font-weight: 700;
 }
 
-/* Full-width capsule inputs inside popups */
 .snx-capsule-input,
 .snx-input {
   width: 100%;
@@ -731,7 +794,6 @@ select,
   box-shadow: 0 0 0 3px rgba(0, 240, 255, 0.18);
 }
 
-/* Playlist list + always-visible inline create footer */
 .snx-pl-list {
   display: flex;
   flex-direction: column;
@@ -763,7 +825,6 @@ select,
   flex-shrink: 0;
 }
 
-/* Horizontal side-scroll strip for search results */
 .snx-hscroll-row {
   display: flex;
   flex-direction: row;
@@ -792,7 +853,6 @@ select,
   border-color: var(--cyan);
 }
 
-/* Sticky popup action bar */
 .snx-modal-actions {
   display: flex;
   gap: 10px;
@@ -836,7 +896,7 @@ select,
   box-shadow: 0 0 18px rgba(0, 240, 255, 0.25);
 }
 
-/* ===== Spotify-Style Fullscreen Player ===== */
+/* ===== Fullscreen Player ===== */
 .snx-fullplayer {
   position: fixed;
   inset: 0;
@@ -940,6 +1000,12 @@ select,
   display: none;
 }
 
+.mobile-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .sidebar-backdrop {
   position: fixed;
   inset: 0;
@@ -1029,7 +1095,8 @@ select,
     height: min(70vh, 480px);
   }
 }
-/* Compact 4-Metric Analytics Strip */
+
+/* Analytics Strip & Cards */
 .analytics-strip {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
@@ -1069,6 +1136,7 @@ select,
   object-fit: cover;
   display: block;
 }
+
 .analytics-cards-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));

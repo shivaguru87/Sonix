@@ -12,9 +12,12 @@
     <div class="brand">
       <span class="logo-mark">S</span>
       <span>SONNIX</span>
-      <span class="badge-beta">DEMO</span>
+      <span id="mobileModeBadge" class="badge-beta">DEMO</span>
     </div>
-    <button id="menuToggle" class="burger-btn" aria-label="Open menu">☰</button>
+    <div class="mobile-header-actions">
+      <button id="mobileHomeBtn" class="btn-outline-sm" aria-label="Go to Home">Home</button>
+      <button id="menuToggle" class="burger-btn" aria-label="Open menu">☰</button>
+    </div>
   </header>
 
   <!-- BACKDROP -->
@@ -26,7 +29,7 @@
       <div class="brand desktop-only">
         <span class="logo-mark">S</span>
         <span>SONNIX</span>
-        <span class="badge-beta">DEMO</span>
+        <span id="desktopModeBadge" class="badge-beta">DEMO</span>
       </div>
 
       <div class="drawer-header mobile-only">
@@ -39,9 +42,9 @@
         <button class="nav-btn" data-view="explore">Explore</button>
         <button class="nav-btn" data-view="charts">Top Charts</button>
         <button class="nav-btn" data-view="library">Library</button>
-	<button class="nav-btn" data-view="analytics">Analytics</button>
+        <button class="nav-btn" data-view="analytics">Analytics</button>
         <button class="nav-btn" data-view="verify">Verify License</button>
-        <button class="nav-btn" data-view="subscribe">Sonnix Pro (1 Pi)</button>
+        <button class="nav-btn" data-view="subscribe" id="navProBtn">Sonnix Pro & Checkout (0)</button>
         <button class="nav-btn" data-view="profile">Profile</button>
         <button class="nav-btn hidden" id="adminNavBtn" data-view="admin">Founder Admin</button>
       </nav>
@@ -61,7 +64,7 @@
           <span id="liveCount">0</span> listening live • <span class="countries" id="liveRegions">Waiting for active listeners</span>
         </div>
         <div class="user-pill">
-          <span id="userStatus">Demo User</span>
+          <span id="userStatus">Shiva@shivaguru87</span>
           <button id="toggleProBtn" class="btn-outline-sm">Enable Pro (Demo)</button>
         </div>
       </header>
@@ -71,7 +74,7 @@
         <div class="hero">
           <span class="hero-tag">VERIFIED AI • FOUNDER STAMP</span>
           <h1>Music for Listeners.<br />Audio for Every Industry.</h1>
-          <p>Stream unlimited curated AI tracks for <strong>1 Pi/month</strong>. Download with a blockchain-backed commercial license from <strong>0.1 Pi/track</strong>.</p>
+          <p>Stream unlimited curated AI tracks for <strong>1 Pi/month</strong>. Download with a blockchain-backed commercial license from <strong>0.1 Pi/track</strong> (bundle discounts on 2+ tracks).</p>
           <div class="mode-pills">
             <button class="pill active" data-section="all">All</button>
             <button class="pill" data-section="listen">Listen</button>
@@ -79,7 +82,6 @@
           </div>
         </div>
 
-        <!-- Compact 4-Metric Analytics Strip -->
         <div id="homeAnalyticsStrip" class="analytics-strip">
           <div class="glass-card metric-card">
             <div class="metric-label">Live Listeners</div>
@@ -181,15 +183,15 @@
         </div>
         <div id="leaderboardList" class="leaderboard-list"></div>
       </section>
-	
-	<!-- ANALYTICS -->
-     <section id="view-analytics" class="view">
-      <div class="row-between">
-      <h2 class="section-title">Analytics (Live & All-Time)</h2>
-       <button id="refreshAnalyticsBtn" class="btn-outline-sm">↻ Refresh</button>
+
+      <!-- ANALYTICS -->
+      <section id="view-analytics" class="view">
+        <div class="row-between">
+          <h2 class="section-title">Analytics (Live & All-Time)</h2>
+          <button id="refreshAnalyticsBtn" class="btn-outline-sm">↻ Refresh</button>
         </div>
         <div id="analyticsCardsGrid" class="analytics-cards-grid"></div>
-       </section>
+      </section>
 
       <!-- LIBRARY -->
       <section id="view-library" class="view">
@@ -206,7 +208,7 @@
         </div>
       </section>
 
-      <!-- PLAYLIST DETAIL (SPOTIFY-STYLE) -->
+      <!-- PLAYLIST DETAIL -->
       <section id="view-playlist" class="view">
         <div class="row-between" style="margin-bottom:14px">
           <button id="playlistBackBtn" class="btn-outline-sm">← Back to Library</button>
@@ -233,31 +235,60 @@
         </div>
       </section>
 
-      <!-- SUBSCRIBE -->
+      <!-- SONNIX PRO & MULTI-SONG CHECKOUT -->
       <section id="view-subscribe" class="view">
-        <h2 class="section-title">Sonnix Pro</h2>
-        <div class="glass-card pro-card">
-          <h3>Unlimited Streaming — 1 Pi / month</h3>
-          <ul class="pro-list">
-            <li>Full-length playback on every track</li>
-            <li>Create unlimited playlists & save favorites</li>
-            <li>Commercial licenses sold per track from 0.1 Pi</li>
-          </ul>
-          <button id="subscribeBtn" class="btn-primary">Activate Pro (Demo)</button>
+        <h2 class="section-title">Sonnix Pro & Checkout</h2>
+        <div class="pro-layout">
+          <div class="glass-card pro-card">
+            <span class="hero-tag">SUBSCRIPTION</span>
+            <h3>Unlimited Streaming — 1 Pi / month</h3>
+            <ul class="pro-list">
+              <li>Full-length playback on every track</li>
+              <li>Create unlimited playlists & save favorites</li>
+              <li>Commercial licenses with bundle discounts on 2+ songs</li>
+            </ul>
+            <button id="subscribeBtn" class="btn-primary">Activate Pro (Demo)</button>
+          </div>
+
+          <div class="glass-card checkout-card">
+            <div class="row-between">
+              <div>
+                <span class="hero-tag">CHECKOUT CART</span>
+                <h3>Multi-Song Commercial Checkout</h3>
+              </div>
+              <button id="clearCartBtn" class="btn-outline-sm">Clear Cart</button>
+            </div>
+            <p class="muted">Songs stay in your checkout list until removed or purchased. Bundle discount: <strong>10% off for 2 songs</strong>, <strong>20% off for 3+ songs</strong>.</p>
+            <div id="checkoutItemsList" class="checkout-items"></div>
+            <div id="checkoutSummary" class="checkout-summary"></div>
+            <div class="final-sale-note">Final Sale: Once bought, no returns, refunds, or exchanges.</div>
+            <button id="checkoutBuyBtn" class="btn-primary">Complete Purchase</button>
+          </div>
         </div>
       </section>
 
       <!-- PROFILE -->
       <section id="view-profile" class="view">
-        <h2 class="section-title">Profile & Licenses</h2>
+        <div class="row-between">
+          <h2 class="section-title">Profile & Licenses</h2>
+          <button id="editProfileBtn" class="btn-outline-sm">Edit Profile</button>
+        </div>
         <div class="glass-card profile-card">
-          <div class="avatar">S</div>
-          <div>
-            <h3>Demo Listener</h3>
+          <div class="avatar" id="profileAvatar">S</div>
+          <div style="flex:1">
+            <h3 id="profileDisplayName">Shiva@shivaguru87</h3>
+            <div class="muted" id="profilePlanBadge">Plan: Free Tier</div>
             <div id="profileStats" class="stats-inline"></div>
-            <button id="shareProfileBtn" class="btn-outline-sm mt-1">Share Referral Link</button>
+            <div class="track-actions mt-1">
+              <button id="shareProfileBtn" class="btn-outline-sm">Share Referral Link</button>
+              <button id="goCheckoutFromProfileBtn" class="btn-primary btn-sm">Open Checkout</button>
+            </div>
           </div>
         </div>
+
+        <h3 class="section-title mt-1">Subscription & Billing History</h3>
+        <div id="subscriptionHistoryList" class="licenses-list"></div>
+
         <h3 class="section-title mt-1">Purchased Commercial Licenses</h3>
         <div id="licensesList" class="licenses-list"></div>
       </section>
@@ -311,6 +342,17 @@
         </form>
         <div id="adminHashOut" class="muted mt-1"></div>
 
+        <h3 class="section-title mt-1">Local Device Backup & Recovery</h3>
+        <div class="glass-card">
+          <p class="muted">Download a full JSON copy of your catalog, licenses, receipts, profile, and playlists to your PC. If anything is deleted from Neon, restore it here.</p>
+          <div class="track-actions mt-1">
+            <button id="exportBackupBtn" class="btn-primary btn-sm">Export Backup (.json)</button>
+            <button id="importBackupBtn" class="btn-outline-sm">Restore Backup to Neon</button>
+            <input type="file" id="backupFileInput" accept="application/json,.json" class="hidden" />
+          </div>
+          <div id="backupStatusOut" class="muted mt-1"></div>
+        </div>
+
         <h3 class="section-title mt-1">Manage Uploaded Tracks</h3>
         <div id="adminTracksList" class="leaderboard-list"></div>
       </section>
@@ -334,7 +376,7 @@
     </div>
     <div class="mp-actions">
       <button id="mpShareBtn" class="btn-outline-sm">Share</button>
-      <button id="mpLicenseBtn" class="btn-primary btn-sm">License (0.1+ Pi)</button>
+      <button id="mpCartBtn" class="btn-primary btn-sm">Checkout (0)</button>
     </div>
   </div>
 

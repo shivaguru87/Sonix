@@ -40,12 +40,57 @@ export default async function handler(req, res) {
         return res.status(401).json({ error: "Unauthorized: Founder key required." });
       }
 
+      const body = req.body || {};
+
+      // Restore deleted tracks & licenses from a Founder JSON backup (idempotent)
+      if (body.action === "restore") {
+        const tracks = Array.isArray(body.tracks) ? body.tracks : [];
+        const licenses = Array.isArray(body.licenses) ? body.licenses : [];
+        let restoredTracks = 0;
+        let restoredLicenses = 0;
+
+        for (const t of tracks) {
+          if (!t?.id || !t?.title || !t?.audio_url) continue;
+          const inserted = await sql`
+            INSERT INTO tracks (
+              id, title, media_type, audio_url, cover_url, track_type, primary_section, category,
+              mood, language, has_vocals, bpm, duration_sec, download_price_pi, master_hash, is_active
+            ) VALUES (
+              ${t.id}, ${t.title}, ${t.media_type || "audio"}, ${t.audio_url}, ${t.cover_url || null},
+              ${t.track_type || "song"}, ${t.primary_section || "work"}, ${t.category || "General"},
+              ${t.mood || "Calm"}, ${t.language || "Instrumental"}, ${Boolean(t.has_vocals)},
+              ${Number(t.bpm) || 110}, ${Number(t.duration_sec) || 0},
+              ${Math.max(0.1, Number(t.download_price_pi) || 0.1)}, ${t.master_hash || "restored"}, TRUE
+            )
+            ON CONFLICT (id) DO NOTHING
+            RETURNING id
+          `;
+          if (inserted.length) restoredTracks += 1;
+        }
+
+        for (const l of licenses) {
+          if (!l?.code || !l?.trackId) continue;
+          try {
+            const insertedLic = await sql`
+              INSERT INTO track_licenses (track_id, code, memo, amount_pi, txid)
+              VALUES (${l.trackId}, ${l.code}, ${l.memo || ""}, ${Number(l.pricePi) || 0.1}, ${l.txid || "restored"})
+              ON CONFLICT (code) DO NOTHING
+              RETURNING code
+            `;
+            if (insertedLic.length) restoredLicenses += 1;
+          } catch {}
+        }
+
+        await logActivity(sql, "backup_restored", null, null, `${restoredTracks} tracks, ${restoredLicenses} licenses`);
+        return res.status(200).json({ ok: true, restored_tracks: restoredTracks, restored_licenses: restoredLicenses });
+      }
+
       const {
         title, audio_url, cover_url = null, track_type = "song",
         primary_section = "work", category, mood = "Calm",
         language = "Instrumental", has_vocals = false, bpm = 110,
         duration_sec = 0, download_price_pi = 0.1, master_hash
-      } = req.body || {};
+      } = body;
 
       if (!title || !audio_url || !category) {
         return res.status(400).json({ error: "Title, audio file, and category are required." });
