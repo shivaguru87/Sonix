@@ -750,15 +750,34 @@ async function runPiPaymentFlow({ amountPi, memo, metadata }) {
   if (!window.Pi || typeof window.Pi.createPayment !== "function") {
     throw new Error("Pi Browser SDK not available. Open Sonnix inside Pi Browser.");
   }
-  if (!state.piAuth?.uid) {
-    await authenticateWithPi(true);
-  }
+  const auth = state.piAuth?.accessToken ? state.piAuth : await authenticateWithPi(true);
+  const accessToken = auth?.accessToken || state.piAuth?.accessToken || "";
+
   return new Promise((resolve, reject) => {
     window.Pi.createPayment(
       { amount: Number(amountPi), memo, metadata },
       {
-        onReadyForServerApproval: () => {},
-        onReadyForServerCompletion: (paymentId, txid) => resolve({ paymentId, txid, mode: "live", verified: true }),
+        onReadyForServerApproval: async (paymentId) => {
+          const headers = { "Content-Type": "application/json" };
+          if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
+          const res = await fetch("/api/payments/approve", {
+            method: "POST",
+            headers,
+            body: JSON.stringify({ paymentId })
+          });
+          if (!res.ok) throw new Error("Server approval failed");
+        },
+        onReadyForServerCompletion: async (paymentId, txid) => {
+          const headers = { "Content-Type": "application/json" };
+          if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
+          const res = await fetch("/api/payments/complete", {
+            method: "POST",
+            headers,
+            body: JSON.stringify({ paymentId, txid })
+          });
+          if (!res.ok) throw new Error("Server completion failed");
+          resolve({ paymentId, txid, mode: "live", verified: true });
+        },
         onCancel: () => reject(new Error("Payment cancelled")),
         onError: err => reject(err || new Error("Payment failed"))
       }
