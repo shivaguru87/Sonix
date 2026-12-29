@@ -118,18 +118,23 @@ function normalizeUsername(val) {
 
 function isFounderProUser() {
   if (state.founderKey) return true;
-  const candidates = [
-    state.piAuth?.username,
-    state.profile?.displayName
-  ].map(normalizeUsername);
-  return candidates.some(name => FOUNDER_PRO_USERNAMES.includes(name));
+  const piUser = normalizeUsername(state.piAuth?.username);
+  return Boolean(piUser && FOUNDER_PRO_USERNAMES.includes(piUser));
+}
+
+function getActiveProExpiry() {
+  const exp = state.proExpiresAt || state.subscriptionHistory?.[0]?.expiresAt || null;
+  if (!exp) return null;
+  const endOfDay = new Date(`${exp}T23:59:59`);
+  if (Number.isNaN(endOfDay.getTime())) return null;
+  return endOfDay >= new Date() ? exp : null;
 }
 
 if (!DEMO_MODE && state.isPro && !isFounderProUser()) {
   const hasLivePro = (state.subscriptionHistory || []).some(
     s => s.mode === "live" && s.txid && s.status === "Active"
   );
-  if (!hasLivePro) {
+  if (!hasLivePro || !getActiveProExpiry()) {
     state.isPro = false;
     state.proExpiresAt = null;
     localStorage.setItem("sonnix_demo_pro", "false");
@@ -228,6 +233,9 @@ async function authenticateWithPi(interactive = true) {
     }
     if (isFounderProUser()) {
       state.isPro = true;
+    } else if (!DEMO_MODE && !getActiveProExpiry()) {
+      state.isPro = false;
+      state.proExpiresAt = null;
     }
     saveLocal();
     renderAll();
@@ -239,17 +247,45 @@ async function authenticateWithPi(interactive = true) {
   }
 }
 
+function syncSubscriptionLockUI() {
+  const subBtn = document.getElementById("subscribeBtn");
+  const statusEl = document.getElementById("proTimingStatus");
+  const activeExpiry = getActiveProExpiry();
+  const latestSub = state.subscriptionHistory?.[0];
+
+  if (statusEl) {
+    if (isFounderProUser()) {
+      statusEl.textContent = "Founder Pro Active • No expiry • Subscription locked";
+    } else if (state.isPro && activeExpiry) {
+      const startDate = latestSub?.date || "Active";
+      statusEl.textContent = `Activated: ${startDate} • Expires: ${activeExpiry} (30-day window)`;
+    } else {
+      statusEl.textContent = "Not active • 1 Pi / month (30 days)";
+    }
+  }
+
+  if (!subBtn) return;
+  if (isFounderProUser()) {
+    subBtn.disabled = true;
+    subBtn.textContent = "Founder Pro Active (Locked)";
+  } else if (state.isPro && activeExpiry) {
+    subBtn.disabled = true;
+    subBtn.textContent = `Active until ${activeExpiry}`;
+  } else {
+    subBtn.disabled = false;
+    subBtn.textContent = DEMO_MODE ? "Activate Pro (Demo)" : "Subscribe (1 Pi / mo)";
+  }
+}
+
 function syncModeBadges() {
   const label = DEMO_MODE ? (PI_SANDBOX ? "TESTNET DEMO" : "DEMO") : (PI_SANDBOX ? "TESTNET LIVE" : "LIVE");
   const m = document.getElementById("mobileModeBadge");
   const d = document.getElementById("desktopModeBadge");
   if (m) m.textContent = label;
   if (d) d.textContent = label;
-  const subBtn = document.getElementById("subscribeBtn");
-  if (subBtn) {
-    if (isFounderProUser()) subBtn.textContent = "Founder Pro Active (Free)";
-    else subBtn.textContent = DEMO_MODE ? "Activate Pro (Demo)" : "Subscribe (1 Pi / mo)";
-  }
+
+  syncSubscriptionLockUI();
+
   const buyBtn = document.getElementById("checkoutBuyBtn");
   if (buyBtn) buyBtn.textContent = DEMO_MODE ? "Complete Purchase (Demo)" : "Pay with Pi Network";
 
@@ -323,7 +359,16 @@ function syncCategoryFilter() {
 function hasProAccess() {
   if (isExternalReadOnly) return false;
   if (isFounderProUser()) return true;
-  return Boolean(state.isPro);
+  if (!state.isPro) return false;
+  const activeExpiry = getActiveProExpiry();
+  if (!activeExpiry) {
+    state.isPro = false;
+    state.proExpiresAt = null;
+    localStorage.setItem("sonnix_demo_pro", "false");
+    localStorage.removeItem("sonnix_pro_expires_at");
+    return false;
+  }
+  return true;
 }
 
 function saveLocal() {
@@ -342,6 +387,7 @@ function saveLocal() {
   localStorage.setItem("sonnix_card_covers", JSON.stringify(state.cardCovers));
   localStorage.setItem("sonnix_demo_pro", state.isPro ? "true" : "false");
   if (state.proExpiresAt) localStorage.setItem("sonnix_pro_expires_at", state.proExpiresAt);
+  else localStorage.removeItem("sonnix_pro_expires_at");
   if (state.piAuth) localStorage.setItem("sonnix_pi_auth", JSON.stringify(state.piAuth));
   if (state.currentTrackId) localStorage.setItem("sonnix_last_track", state.currentTrackId);
 }
@@ -518,6 +564,11 @@ document.getElementById("founderLoginBtn").onclick = async () => {
 document.getElementById("founderLogoutBtn").onclick = () => {
   state.founderKey = "";
   sessionStorage.removeItem("sonnix_founder_key");
+  if (!DEMO_MODE && !getActiveProExpiry() && !isFounderProUser()) {
+    state.isPro = false;
+    state.proExpiresAt = null;
+  }
+  saveLocal();
   syncFounderUI();
   renderAll();
   switchView("home");
@@ -848,41 +899,24 @@ async function runPiPaymentFlow({ amountPi, memo, metadata }) {
 
 async function activateSubscription() {
   if (!requirePiBrowserOrPrompt("subscribe")) return;
+
+  if (isFounderProUser()) {
+    showToast("Founder Pro is already active");
+    return;
+  }
+
+  const activeExpiry = getActiveProExpiry();
+  if (state.isPro && activeExpiry) {
+    showToast(`Pro already active until ${activeExpiry}`);
+    return;
+  }
+
   try {
     const startDate = new Date();
     const expiryDate = new Date(startDate);
     expiryDate.setDate(expiryDate.getDate() + 30);
     const startIso = startDate.toISOString().slice(0, 10);
     const expiryIso = expiryDate.toISOString().slice(0, 10);
-
-    if (isFounderProUser()) {
-      const founderTx = "FOUNDER_FREE_shivaguru87";
-      state.isPro = true;
-      state.proExpiresAt = expiryIso;
-      state.subscriptionHistory.unshift({
-        plan: "Sonnix Pro (Founder Free)",
-        amountPi: 0,
-        txid: founderTx,
-        mode: "founder_free",
-        date: startIso,
-        expiresAt: expiryIso,
-        status: "Active"
-      });
-      saveLocal();
-      renderAll();
-      syncPlayerUI();
-      showToast("Founder Pro active (0 Pi)");
-      openModal("Sonnix Pro Active (Founder)", `
-        <p>Plan: <strong>Sonnix Pro (Founder Access • 0 Pi)</strong></p>
-        <div class="code-box">
-          Account: ${escHtml(state.piAuth?.username || state.profile.displayName)}<br>
-          Mode: FOUNDER_FREE<br>
-          Activated: ${escHtml(startIso)}<br>
-          Expires: ${escHtml(expiryIso)}
-        </div>
-      `);
-      return;
-    }
 
     const pay = await runPiPaymentFlow({
       amountPi: PRO_MONTHLY_PI,
@@ -1035,9 +1069,11 @@ function renderProfileView() {
   if (avEl) avEl.textContent = state.profile.avatar || "S";
   nameEl.textContent = state.profile.displayName || "Shiva@shivaguru87";
   if (planEl) {
+    const activeExpiry = getActiveProExpiry();
     if (isExternalReadOnly) planEl.textContent = "Plan: Read-Only Preview (Open in Pi Browser)";
     else if (isFounderProUser()) planEl.textContent = "Plan: Sonnix Pro (Founder Free • Active)";
-    else planEl.textContent = hasProAccess() ? "Plan: Sonnix Pro (1 Pi / month • Active)" : "Plan: Free Tier";
+    else if (hasProAccess() && activeExpiry) planEl.textContent = `Plan: Sonnix Pro (1 Pi / month • Active until ${activeExpiry})`;
+    else planEl.textContent = "Plan: Free Tier";
   }
 
   const uniqueSongs = new Set(state.licenses.map(l => l.trackId)).size;
@@ -1054,7 +1090,7 @@ function renderProfileView() {
     subHistEl.innerHTML = state.subscriptionHistory.length
       ? state.subscriptionHistory.map(h => `
         <div class="glass-card lb-row">
-          <div><strong>${escHtml(h.plan)}</strong> • <span class="muted">${escHtml(h.date)}</span></div>
+          <div><strong>${escHtml(h.plan)}</strong> • <span class="muted">${escHtml(h.date)}${h.expiresAt ? ` → ${escHtml(h.expiresAt)}` : ""}</span></div>
           <div class="muted">${h.amountPi} Pi • <code>${escHtml(h.txid)}</code> • ${escHtml(h.status)}</div>
         </div>
       `).join("")
@@ -1086,6 +1122,7 @@ function exportLocalBackup() {
     pi_sandbox: PI_SANDBOX,
     profile: state.profile,
     is_pro: state.isPro,
+    pro_expires_at: state.proExpiresAt,
     favorites: state.favorites,
     playlists: state.playlists,
     licenses: state.licenses,
@@ -1127,6 +1164,7 @@ async function restoreBackupFile(file) {
     if (Array.isArray(parsed.playlists)) state.playlists = parsed.playlists;
     if (Array.isArray(parsed.licenses)) state.licenses = parsed.licenses;
     if (Array.isArray(parsed.subscription_history)) state.subscriptionHistory = parsed.subscription_history;
+    if (parsed.pro_expires_at) state.proExpiresAt = parsed.pro_expires_at;
     saveLocal();
     await loadTracks();
     const msg = `Restored ${data.restored_tracks ?? 0} tracks & ${data.restored_licenses ?? 0} licenses to Neon.`;
