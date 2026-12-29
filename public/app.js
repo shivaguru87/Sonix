@@ -29,6 +29,10 @@ const LOOP_MODES = ["off", "all", "one"];
 const audioEl = new Audio();
 audioEl.preload = "metadata";
 
+function isTestnetDownloadBlocked() {
+  return Boolean(PI_SANDBOX);
+}
+
 function loadLocal(key, fallback) {
   try {
     const raw = localStorage.getItem(key);
@@ -287,7 +291,10 @@ function syncModeBadges() {
   syncSubscriptionLockUI();
 
   const buyBtn = document.getElementById("checkoutBuyBtn");
-  if (buyBtn) buyBtn.textContent = DEMO_MODE ? "Complete Purchase (Demo)" : "Pay with Pi Network";
+  if (buyBtn) {
+    if (isTestnetDownloadBlocked()) buyBtn.textContent = "Record Test License (No Download)";
+    else buyBtn.textContent = DEMO_MODE ? "Complete Purchase (Demo)" : "Pay with Pi Network";
+  }
 
   document.getElementById("externalBanner")?.classList.toggle("hidden", !isExternalReadOnly);
   document.body.classList.toggle("external-readonly", isExternalReadOnly);
@@ -504,13 +511,16 @@ function switchView(viewName) {
 
 async function persistEngage(trackId, action, license = null) {
   try {
+    const payloadAction = action === "download" && isTestnetDownloadBlocked() ? "testnet_license_record" : action;
     const res = await fetch("/api/engage", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         track_id: trackId,
-        action,
-        license,
+        action: payloadAction,
+        testnet_only: isTestnetDownloadBlocked(),
+        download_blocked: isTestnetDownloadBlocked(),
+        license: license ? { ...license, testnet_only: isTestnetDownloadBlocked(), downloadable: !isTestnetDownloadBlocked() } : null,
         device_type: deviceType,
         pi_auth: state.piAuth ? { uid: state.piAuth.uid, username: state.piAuth.username } : null
       })
@@ -847,6 +857,7 @@ function renderCheckoutView() {
     <div>Subtotal (${tracks.length} songs): <strong>${subtotal} Pi</strong></div>
     <div>Bundle Discount (${Math.round(rate * 100)}%): <strong>-${discount} Pi</strong></div>
     <div>Total Due: <strong style="color:var(--cyan)">${total} Pi</strong></div>
+    ${isTestnetDownloadBlocked() ? `<div class="muted" style="font-size:0.8rem">Testnet mode: issues test license records only (downloads locked).</div>` : ""}
   `;
 }
 
@@ -962,10 +973,13 @@ async function completeCheckoutPurchase() {
   const { tracks, rate, total } = getCartPricing();
   if (!tracks.length) return showToast("Your checkout cart is empty");
 
+  const testnetOnly = isTestnetDownloadBlocked();
   const ok = await snxConfirm({
-    title: "Confirm Final Purchase",
-    message: `Buy <strong>${tracks.length} song(s)</strong> for <strong>${total} Pi</strong> (${Math.round(rate * 100)}% bundle discount).<br><strong>No returns or refunds once bought.</strong>`,
-    okText: "Confirm & Buy"
+    title: testnetOnly ? "Confirm Testnet License Record" : "Confirm Final Purchase",
+    message: testnetOnly
+      ? `Record <strong>${tracks.length} test license(s)</strong> for <strong>${total} Test-Pi</strong> (${Math.round(rate * 100)}% bundle discount).<br><strong>Audio downloads are disabled on Pi Testnet (records only).</strong>`
+      : `Buy <strong>${tracks.length} song(s)</strong> for <strong>${total} Pi</strong> (${Math.round(rate * 100)}% bundle discount).<br><strong>No returns or refunds once bought.</strong>`,
+    okText: testnetOnly ? "Record Test License" : "Confirm & Buy"
   });
   if (!ok) return;
 
@@ -974,7 +988,12 @@ async function completeCheckoutPurchase() {
     const pay = await runPiPaymentFlow({
       amountPi: total,
       memo: `SNX|${bundleId}|${tracks.length}`,
-      metadata: { bundle_id: bundleId, track_ids: tracks.map(t => t.id), buyer: state.profile.displayName }
+      metadata: {
+        bundle_id: bundleId,
+        track_ids: tracks.map(t => t.id),
+        buyer: state.profile.displayName,
+        testnet_record_only: testnetOnly
+      }
     });
 
     for (const t of tracks) {
@@ -991,12 +1010,14 @@ async function completeCheckoutPurchase() {
         buyer: state.piAuth?.username || state.profile.displayName,
         piUid: state.piAuth?.uid || null,
         verified: Boolean(pay.verified),
+        testnetOnly,
+        downloadable: !testnetOnly,
         memo: `SNX|${t.id.replace("SNX-", "")}|${code}`,
         txid: pay.txid,
         hash: t.master_hash,
         date: new Date().toISOString().slice(0, 10)
       };
-      t.downloads = (t.downloads || 0) + 1;
+      if (!testnetOnly) t.downloads = (t.downloads || 0) + 1;
       state.licenses.unshift(lic);
       await persistEngage(t.id, "download", lic);
     }
@@ -1007,9 +1028,13 @@ async function completeCheckoutPurchase() {
     renderAll();
     renderCheckoutView();
     renderProfileView();
-    openModal("Purchase Complete", `
-      <p>Bundle <strong>${escHtml(bundleId)}</strong> issued for <strong>${tracks.length} track(s)</strong>.</p>
-      <div class="code-box">Total Paid: ${total} Pi (${Math.round(rate * 100)}% off)<br>Tx ID: ${escHtml(pay.txid)}<br>No returns or refunds.</div>
+    openModal(testnetOnly ? "Testnet License Recorded" : "Purchase Complete", `
+      <p>Bundle <strong>${escHtml(bundleId)}</strong> recorded <strong>${tracks.length} track license(s)</strong>.</p>
+      <div class="code-box">
+        Total: ${total} ${testnetOnly ? "Test-Pi" : "Pi"} (${Math.round(rate * 100)}% off)<br>
+        Tx ID: ${escHtml(pay.txid)}<br>
+        ${testnetOnly ? "Downloads: Disabled on Pi Testnet (test records only)." : "No returns or refunds."}
+      </div>
     `);
   } catch (err) {
     openModal("Checkout Failed", escHtml(err.message));
@@ -1079,7 +1104,7 @@ function renderProfileView() {
   const uniqueSongs = new Set(state.licenses.map(l => l.trackId)).size;
   if (statsEl) {
     statsEl.innerHTML = `
-      <span>${uniqueSongs} Songs Bought</span>
+      <span>${uniqueSongs} ${isTestnetDownloadBlocked() ? "Test Records" : "Songs Bought"}</span>
       <span>${state.licenses.length} Licenses</span>
       <span>${state.favorites.length} Favorites</span>
       <span>${state.playlists.length} Playlists</span>
@@ -1103,7 +1128,7 @@ function renderProfileView() {
         <div class="glass-card lb-row">
           <div>
             <strong>${escHtml(l.title)}</strong> (${escHtml(l.trackId)}) — <code>${escHtml(l.code)}</code>
-            <div class="muted" style="font-size:0.78rem">Memo: <code>${escHtml(l.memo)}</code> • Paid: ${l.pricePi} Pi ${l.discountPct ? `(${l.discountPct}% off)` : ""} ${l.bundleId ? `• ${escHtml(l.bundleId)}` : ""} • Final sale</div>
+            <div class="muted" style="font-size:0.78rem">Memo: <code>${escHtml(l.memo)}</code> • ${l.testnetOnly || isTestnetDownloadBlocked() ? "Testnet record only (download locked)" : `Paid: ${l.pricePi} Pi • Final sale`} ${l.discountPct ? `• ${l.discountPct}% off` : ""} ${l.bundleId ? `• ${escHtml(l.bundleId)}` : ""}</div>
           </div>
           <button class="btn-outline-sm" onclick="copyLicenseCode('${escHtml(l.code)}')">Copy Code</button>
         </div>
