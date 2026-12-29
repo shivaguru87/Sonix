@@ -1203,3 +1203,46 @@ select,
   gap: 6px;
   font-size: 0.8rem;
 }
+/* Append these rules to the end of your existing public/styles.css */
+.external-banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  margin-bottom: 16px;
+  border-radius: 14px;
+  background: rgba(0, 240, 255, 0.08);
+  border: 1px solid rgba(0, 240, 255, 0.42);
+  font-size: 0.88rem;
+}
+
+.pi-gate-card {
+  width: min(92vw, 480px);
+  background: linear-gradient(160deg, #0f1628 0%, #090d18 100%);
+  border: 1px solid rgba(0, 240, 255, 0.55);
+  border-radius: 22px;
+  padding: 20px;
+}
+
+.pi-gate-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+
+.pi-download-btn {
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+}
+
+body.external-readonly #editProfileBtn,
+body.external-readonly #createPlaylistBtn,
+body.external-readonly #adminNavBtn,
+body.external-readonly #founderLoginBtn,
+body.external-readonly #navProBtn {
+  opacity: 0.55;
+}

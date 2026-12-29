@@ -1,10 +1,14 @@
 // Launch switch: set to false for live Pi Network payments without changing UI flows.
 const DEMO_MODE = true;
+// Pi Testnet sandbox flag: true for Pi Testnet, false for Mainnet.
+const PI_SANDBOX = true;
 
 const REFERRAL_CODE = "shivaguru87";
 const REFERRAL_LINK = `https://minepi.com/${REFERRAL_CODE}`;
+const PI_BROWSER_DOWNLOAD_URL = "https://minepi.com/pi-browser/";
 const DEFAULT_COVER_URL = "/assets/default-cover.jpg";
 const PRO_MONTHLY_PI = 1;
+const EXTERNAL_PREVIEW_LIMIT_SEC = 30;
 
 const AVATAR_CHOICES = ["🎵", "🎧", "⚡", "👑", "🔥", "🌊"];
 
@@ -49,6 +53,17 @@ const deviceType = (() => {
   return "Desktop";
 })();
 
+function detectPiBrowser() {
+  const ua = navigator.userAgent || "";
+  const ref = document.referrer || "";
+  const hasPiUa = /pibrowser|pi network/i.test(ua) || /pinet\.com/i.test(ref);
+  const hasPiSdk = Boolean(window.Pi && typeof window.Pi.init === "function");
+  return hasPiUa || hasPiSdk;
+}
+
+const isPiBrowser = detectPiBrowser();
+const isExternalReadOnly = !isPiBrowser;
+
 let fullAnalyticsData = null;
 const expandedAnalyticsCards = new Set(["live"]);
 let downloadSubTab = "top5";
@@ -56,6 +71,8 @@ let downloadSubTab = "top5";
 const state = {
   isPro: localStorage.getItem("sonnix_demo_pro") === "true",
   founderKey: sessionStorage.getItem("sonnix_founder_key") || "",
+  piAuth: loadLocal("sonnix_pi_auth", null),
+  piReady: false,
   section: "all",
   chartSort: "listens",
   langOffset: 0,
@@ -90,8 +107,88 @@ const state = {
 
 audioEl.volume = state.volume;
 
+function openPiBrowserGate() {
+  const overlay = document.getElementById("piBrowserGateOverlay");
+  const urlEl = document.getElementById("piGateUrl");
+  const dlLink = document.getElementById("piGateDownloadLink");
+  if (urlEl) urlEl.textContent = window.location.href || "https://sonnix.space";
+  if (dlLink) dlLink.href = PI_BROWSER_DOWNLOAD_URL;
+  overlay?.classList.remove("hidden");
+}
+
+function closePiBrowserGate() {
+  document.getElementById("piBrowserGateOverlay")?.classList.add("hidden");
+}
+
+function launchPiBrowserRedirect() {
+  const targetUrl = window.location.href || "https://sonnix.space";
+  const deepLink = `pi://open?url=${encodeURIComponent(targetUrl)}`;
+  window.location.href = deepLink;
+  setTimeout(() => {
+    if (document.visibilityState === "visible") {
+      openPiBrowserGate();
+    }
+  }, 1400);
+}
+
+function requirePiBrowserOrPrompt(actionLabel = "use this feature") {
+  if (!isExternalReadOnly) return true;
+  showToast(`Read-only outside Pi Browser — open Pi Browser to ${actionLabel}`);
+  openPiBrowserGate();
+  return false;
+}
+
+function initPiTestnetSdk() {
+  if (!window.Pi || typeof window.Pi.init !== "function") return;
+  try {
+    window.Pi.init({ version: "2.0", sandbox: PI_SANDBOX });
+    state.piReady = true;
+  } catch (err) {
+    console.warn("Pi SDK init warning:", err);
+  }
+}
+
+function handleIncompletePiPayment(payment) {
+  console.warn("Incomplete Pi Testnet payment found:", payment?.identifier || payment);
+  showToast("Pending Pi Testnet payment detected");
+}
+
+async function authenticateWithPi(interactive = true) {
+  if (isExternalReadOnly) {
+    if (interactive) openPiBrowserGate();
+    return null;
+  }
+  initPiTestnetSdk();
+  if (!window.Pi || typeof window.Pi.authenticate !== "function") {
+    if (interactive) showToast("Pi SDK unavailable");
+    return null;
+  }
+  try {
+    const scopes = ["username", "payments"];
+    const auth = await window.Pi.authenticate(scopes, handleIncompletePiPayment);
+    const user = auth?.user || {};
+    state.piAuth = {
+      uid: user.uid || null,
+      username: user.username || null,
+      accessToken: auth?.accessToken || null,
+      network: PI_SANDBOX ? "testnet" : "mainnet",
+      updatedAt: new Date().toISOString()
+    };
+    if (user.username && (!state.profile.displayName || state.profile.displayName === "Shiva@shivaguru87")) {
+      state.profile.displayName = user.username;
+    }
+    saveLocal();
+    renderAll();
+    if (interactive && user.username) showToast(`Signed in as ${user.username}`);
+    return state.piAuth;
+  } catch (err) {
+    if (interactive) openModal("Pi Sign-In Failed", escHtml(err?.message || "Authentication cancelled."));
+    return null;
+  }
+}
+
 function syncModeBadges() {
-  const label = DEMO_MODE ? "DEMO" : "LIVE";
+  const label = DEMO_MODE ? (PI_SANDBOX ? "TESTNET DEMO" : "DEMO") : (PI_SANDBOX ? "TESTNET LIVE" : "LIVE");
   const m = document.getElementById("mobileModeBadge");
   const d = document.getElementById("desktopModeBadge");
   if (m) m.textContent = label;
@@ -100,6 +197,17 @@ function syncModeBadges() {
   if (subBtn) subBtn.textContent = DEMO_MODE ? "Activate Pro (Demo)" : "Subscribe (1 Pi / mo)";
   const buyBtn = document.getElementById("checkoutBuyBtn");
   if (buyBtn) buyBtn.textContent = DEMO_MODE ? "Complete Purchase (Demo)" : "Pay with Pi Network";
+
+  document.getElementById("externalBanner")?.classList.toggle("hidden", !isExternalReadOnly);
+  document.body.classList.toggle("external-readonly", isExternalReadOnly);
+
+  const piBtn = document.getElementById("piAuthBtn");
+  const piTopBtn = document.getElementById("piTopAuthBtn");
+  const authLabel = state.piAuth?.username
+    ? `Pi: ${state.piAuth.username}`
+    : (isExternalReadOnly ? "Sign in with Pi Browser" : "Sign in with Pi");
+  if (piBtn) piBtn.textContent = authLabel;
+  if (piTopBtn) piTopBtn.textContent = state.piAuth?.username ? `@${state.piAuth.username}` : "Pi Auth";
 }
 
 function getLangCards() {
@@ -157,7 +265,10 @@ function syncCategoryFilter() {
   catSel.value = cats.includes(prev) ? prev : "all";
 }
 
-function hasProAccess() { return Boolean(state.isPro); }
+function hasProAccess() {
+  if (isExternalReadOnly) return false;
+  return Boolean(state.isPro);
+}
 
 function saveLocal() {
   localStorage.setItem("sonnix_favorites", JSON.stringify(state.favorites));
@@ -174,6 +285,7 @@ function saveLocal() {
   localStorage.setItem("sonnix_custom_languages", JSON.stringify(state.customLanguages));
   localStorage.setItem("sonnix_card_covers", JSON.stringify(state.cardCovers));
   localStorage.setItem("sonnix_demo_pro", state.isPro ? "true" : "false");
+  if (state.piAuth) localStorage.setItem("sonnix_pi_auth", JSON.stringify(state.piAuth));
   if (state.currentTrackId) localStorage.setItem("sonnix_last_track", state.currentTrackId);
 }
 
@@ -240,6 +352,12 @@ document.getElementById("modalClose").onclick = closeModal;
 document.getElementById("modalOverlay").addEventListener("click", e => {
   if (e.target.id === "modalOverlay") closeModal();
 });
+document.getElementById("piGateCloseBtn")?.addEventListener("click", closePiBrowserGate);
+document.getElementById("piBrowserGateOverlay")?.addEventListener("click", e => {
+  if (e.target.id === "piBrowserGateOverlay") closePiBrowserGate();
+});
+document.getElementById("piGateOpenBtn")?.addEventListener("click", launchPiBrowserRedirect);
+document.getElementById("externalBannerOpenBtn")?.addEventListener("click", launchPiBrowserRedirect);
 
 function snxConfirm({ title = "Confirm", message = "", okText = "Confirm", inputPlaceholder = "", defaultValue = "" }) {
   return new Promise(resolve => {
@@ -270,6 +388,9 @@ function snxConfirm({ title = "Confirm", message = "", okText = "Confirm", input
 }
 
 function switchView(viewName) {
+  if (isExternalReadOnly && (viewName === "admin" || viewName === "subscribe")) {
+    return requirePiBrowserOrPrompt("access checkout & admin");
+  }
   document.querySelectorAll(".nav-btn, .view").forEach(el => el.classList.remove("active"));
   document.querySelector(`.nav-btn[data-view="${viewName}"]`)?.classList.add("active");
   document.getElementById("view-" + viewName)?.classList.add("active");
@@ -283,7 +404,13 @@ async function persistEngage(trackId, action, license = null) {
     const res = await fetch("/api/engage", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ track_id: trackId, action, license, device_type: deviceType })
+      body: JSON.stringify({
+        track_id: trackId,
+        action,
+        license,
+        device_type: deviceType,
+        pi_auth: state.piAuth ? { uid: state.piAuth.uid, username: state.piAuth.username } : null
+      })
     });
     if (!res.ok) return;
     const data = await res.json();
@@ -304,15 +431,20 @@ document.getElementById("menuClose").onclick = closeDrawer;
 document.getElementById("mobileHomeBtn")?.addEventListener("click", () => switchView("home"));
 backdrop.onclick = closeDrawer;
 
+// Pi Auth buttons
+document.getElementById("piAuthBtn")?.addEventListener("click", () => authenticateWithPi(true));
+document.getElementById("piTopAuthBtn")?.addEventListener("click", () => authenticateWithPi(true));
+
 // Founder mode
 function syncFounderUI() {
-  const unlocked = Boolean(state.founderKey);
+  const unlocked = !isExternalReadOnly && Boolean(state.founderKey);
   document.getElementById("adminNavBtn").classList.toggle("hidden", !unlocked);
-  document.getElementById("founderLoginBtn").classList.toggle("hidden", unlocked);
+  document.getElementById("founderLoginBtn").classList.toggle("hidden", unlocked || isExternalReadOnly);
   document.getElementById("founderLogoutBtn").classList.toggle("hidden", !unlocked);
   renderCategoryCarousel();
 }
 document.getElementById("founderLoginBtn").onclick = async () => {
+  if (!requirePiBrowserOrPrompt("unlock Founder Admin")) return;
   const key = await snxConfirm({ title: "Founder Login", message: "Enter Founder Admin Key:", okText: "Unlock", inputPlaceholder: "Founder Admin Key" });
   if (!key) return;
   const res = await fetch("/api/tracks?verify=1", { headers: { "x-founder-key": key } });
@@ -442,9 +574,11 @@ function renderQueueDrawer() {
 
 function syncPlayerUI() {
   const t = getCurrentTrack();
-  const pro = hasProAccess();
+  const fullPlayback = !isExternalReadOnly && hasProAccess();
   const title = t ? t.title : "Select a track";
-  const meta = t ? `${t.id} • ${t.language || "Instrumental"} • ${pro ? "Full Track" : "30s Preview"}` : "Ready to play";
+  const meta = t
+    ? `${t.id} • ${t.language || "Instrumental"} • ${fullPlayback ? "Full Track" : `${EXTERNAL_PREVIEW_LIMIT_SEC}s Preview`}`
+    : "Ready to play";
   document.getElementById("mpTitle").textContent = title;
   document.getElementById("mpMeta").textContent = meta;
   document.getElementById("mpPlayBtn").textContent = state.playing ? "⏸" : "▶";
@@ -480,8 +614,8 @@ let lastTick = 0;
 audioEl.addEventListener("timeupdate", () => {
   const t = getCurrentTrack();
   if (!t || !audioEl.duration) return;
-  const pro = hasProAccess();
-  const maxSec = pro ? audioEl.duration : Math.min(30, audioEl.duration);
+  const fullPlayback = !isExternalReadOnly && hasProAccess();
+  const maxSec = fullPlayback ? audioEl.duration : Math.min(EXTERNAL_PREVIEW_LIMIT_SEC, audioEl.duration);
   document.getElementById("mpBar").style.width = `${Math.min(100, (audioEl.currentTime / maxSec) * 100)}%`;
   const fpSeek = document.getElementById("fpSeek");
   if (fpSeek && !fpSeek.matches(":active")) fpSeek.value = String((audioEl.currentTime / audioEl.duration) * 100);
@@ -499,9 +633,13 @@ audioEl.addEventListener("timeupdate", () => {
       renderAnalyticsStrip();
     }
   }
-  if (!pro && audioEl.currentTime >= 30) {
+  if (!fullPlayback && audioEl.currentTime >= EXTERNAL_PREVIEW_LIMIT_SEC) {
     pausePlayback();
-    showToast("30s preview ended — activate Pro in Sonnix Pro tab");
+    if (isExternalReadOnly) {
+      showToast("30s preview ended — open Pi Browser for full playback");
+    } else {
+      showToast("30s preview ended — activate Pro in Sonnix Pro tab");
+    }
   }
 });
 audioEl.addEventListener("ended", () => nextTrack(true));
@@ -517,7 +655,8 @@ document.getElementById("fpVolume")?.addEventListener("input", e => setVolume(e.
 document.getElementById("fpSeek")?.addEventListener("input", e => {
   if (!audioEl.duration) return;
   const sec = (Number(e.target.value) / 100) * audioEl.duration;
-  audioEl.currentTime = hasProAccess() ? sec : Math.min(30, sec);
+  const fullPlayback = !isExternalReadOnly && hasProAccess();
+  audioEl.currentTime = fullPlayback ? sec : Math.min(EXTERNAL_PREVIEW_LIMIT_SEC, sec);
 });
 document.getElementById("fpAddPlaylistBtn")?.addEventListener("click", () => {
   const id = state.currentTrackId || state.tracks[0]?.id;
@@ -544,6 +683,7 @@ function getCartPricing() {
 }
 
 function addToCheckoutCart(trackId, goToCheckout = false) {
+  if (!requirePiBrowserOrPrompt("add songs to cart")) return;
   if (!state.cartTrackIds.includes(trackId)) {
     state.cartTrackIds.push(trackId);
     saveLocal();
@@ -557,6 +697,7 @@ function addToCheckoutCart(trackId, goToCheckout = false) {
 }
 
 function removeFromCheckoutCart(trackId) {
+  if (!requirePiBrowserOrPrompt("modify cart")) return;
   state.cartTrackIds = state.cartTrackIds.filter(id => id !== trackId);
   saveLocal();
   syncCartBadges();
@@ -601,18 +742,23 @@ async function runPiPaymentFlow({ amountPi, memo, metadata }) {
   if (DEMO_MODE) {
     return {
       txid: "pi_demo_tx_" + Math.random().toString(16).slice(2, 12),
-      mode: "demo"
+      mode: "demo",
+      verified: false
     };
   }
+  initPiTestnetSdk();
   if (!window.Pi || typeof window.Pi.createPayment !== "function") {
     throw new Error("Pi Browser SDK not available. Open Sonnix inside Pi Browser.");
+  }
+  if (!state.piAuth?.uid) {
+    await authenticateWithPi(true);
   }
   return new Promise((resolve, reject) => {
     window.Pi.createPayment(
       { amount: Number(amountPi), memo, metadata },
       {
         onReadyForServerApproval: () => {},
-        onReadyForServerCompletion: (paymentId, txid) => resolve({ paymentId, txid, mode: "live" }),
+        onReadyForServerCompletion: (paymentId, txid) => resolve({ paymentId, txid, mode: "live", verified: true }),
         onCancel: () => reject(new Error("Payment cancelled")),
         onError: err => reject(err || new Error("Payment failed"))
       }
@@ -621,6 +767,7 @@ async function runPiPaymentFlow({ amountPi, memo, metadata }) {
 }
 
 async function activateSubscription() {
+  if (!requirePiBrowserOrPrompt("subscribe")) return;
   try {
     const pay = await runPiPaymentFlow({
       amountPi: PRO_MONTHLY_PI,
@@ -650,6 +797,7 @@ async function activateSubscription() {
 }
 
 async function completeCheckoutPurchase() {
+  if (!requirePiBrowserOrPrompt("complete checkout")) return;
   const { tracks, rate, total } = getCartPricing();
   if (!tracks.length) return showToast("Your checkout cart is empty");
 
@@ -679,7 +827,9 @@ async function completeCheckoutPurchase() {
         pricePi: paidPi,
         discountPct: Math.round(rate * 100),
         bundleId,
-        buyer: state.profile.displayName,
+        buyer: state.piAuth?.username || state.profile.displayName,
+        piUid: state.piAuth?.uid || null,
+        verified: Boolean(pay.verified),
         memo: `SNX|${t.id.replace("SNX-", "")}|${code}`,
         txid: pay.txid,
         hash: t.master_hash,
@@ -707,6 +857,7 @@ async function completeCheckoutPurchase() {
 
 // Profile editor & rendering
 function openEditProfileModal() {
+  if (!requirePiBrowserOrPrompt("edit your profile")) return;
   let selectedAvatar = state.profile.avatar || "🎵";
   openModal("Edit Profile", `
     <label class="muted">Display Name (e.g. Shiva@shivaguru87)</label>
@@ -756,7 +907,10 @@ function renderProfileView() {
 
   if (avEl) avEl.textContent = state.profile.avatar || "S";
   nameEl.textContent = state.profile.displayName || "Shiva@shivaguru87";
-  if (planEl) planEl.textContent = hasProAccess() ? "Plan: Sonnix Pro (1 Pi / month • Active)" : "Plan: Free Tier";
+  if (planEl) {
+    if (isExternalReadOnly) planEl.textContent = "Plan: Read-Only Preview (Open in Pi Browser)";
+    else planEl.textContent = hasProAccess() ? "Plan: Sonnix Pro (1 Pi / month • Active)" : "Plan: Free Tier";
+  }
 
   const uniqueSongs = new Set(state.licenses.map(l => l.trackId)).size;
   if (statsEl) {
@@ -785,7 +939,7 @@ function renderProfileView() {
         <div class="glass-card lb-row">
           <div>
             <strong>${escHtml(l.title)}</strong> (${escHtml(l.trackId)}) — <code>${escHtml(l.code)}</code>
-            <div class="muted" style="font-size:0.78rem">Memo: <code>${escHtml(l.memo)}</code> • Paid: ${l.pricePi} Pi ${l.discountPct ? `(${l.discountPct}% off)` : ""} • Final sale</div>
+            <div class="muted" style="font-size:0.78rem">Memo: <code>${escHtml(l.memo)}</code> • Paid: ${l.pricePi} Pi ${l.discountPct ? `(${l.discountPct}% off)` : ""} ${l.bundleId ? `• ${escHtml(l.bundleId)}` : ""} • Final sale</div>
           </div>
           <button class="btn-outline-sm" onclick="copyLicenseCode('${escHtml(l.code)}')">Copy Code</button>
         </div>
@@ -796,10 +950,12 @@ function renderProfileView() {
 
 // Local JSON Backup & Neon Recovery (Founder Admin)
 function exportLocalBackup() {
+  if (!requirePiBrowserOrPrompt("export backups")) return;
   const payload = {
     app: "sonnix",
     exported_at: new Date().toISOString(),
     demo_mode: DEMO_MODE,
+    pi_sandbox: PI_SANDBOX,
     profile: state.profile,
     is_pro: state.isPro,
     favorites: state.favorites,
@@ -821,6 +977,7 @@ function exportLocalBackup() {
 }
 
 async function restoreBackupFile(file) {
+  if (!requirePiBrowserOrPrompt("restore backups")) return;
   if (!state.founderKey) return openModal("Access Denied", "Founder Login required.");
   const out = document.getElementById("backupStatusOut");
   try {
@@ -1033,6 +1190,7 @@ setInterval(refreshRealtimeAnalytics, 12000);
 
 // Playlist Picker
 function openPlaylistPicker(trackId) {
+  if (!requirePiBrowserOrPrompt("save tracks to playlists")) return;
   const t = state.tracks.find(x => x.id === trackId);
   if (!t) return;
   normalizePlaylists();
@@ -1056,6 +1214,7 @@ function openPlaylistPicker(trackId) {
   };
 
   window.toggleTrackInPicker = (tId, plId) => {
+    if (!requirePiBrowserOrPrompt("edit playlists")) return;
     const pl = state.playlists.find(p => p.id === plId);
     if (!pl) return;
     if (pl.tracks.includes(tId)) {
@@ -1071,6 +1230,7 @@ function openPlaylistPicker(trackId) {
   };
 
   window.createPlaylistInlineFromPicker = tId => {
+    if (!requirePiBrowserOrPrompt("create playlists")) return;
     const input = document.getElementById("snxInlinePlName");
     const name = input?.value.trim();
     if (!name) return showToast("Enter a playlist name");
@@ -1094,6 +1254,7 @@ function openPlaylistPicker(trackId) {
 }
 
 function openPlaylistManager(playlistId = null) {
+  if (!requirePiBrowserOrPrompt("create or edit playlists")) return;
   normalizePlaylists();
   const existing = playlistId ? state.playlists.find(p => p.id === playlistId) : null;
   const draft = existing
@@ -1236,6 +1397,7 @@ function renderPlaylistDetail() {
 }
 
 function removeTrackFromPlaylist(playlistId, trackId) {
+  if (!requirePiBrowserOrPrompt("edit playlists")) return;
   const pl = state.playlists.find(p => p.id === playlistId);
   if (!pl) return;
   pl.tracks = pl.tracks.filter(id => id !== trackId);
@@ -1259,6 +1421,7 @@ function playPlaylist(playlistId, shuffleFirst = false) {
 }
 
 function toggleFavorite(id) {
+  if (!requirePiBrowserOrPrompt("save favorites")) return;
   const t = state.tracks.find(x => x.id === id);
   if (!t) return;
   if (state.favorites.includes(id)) {
@@ -1273,6 +1436,7 @@ function toggleFavorite(id) {
   saveLocal(); renderAll();
 }
 function likeTrack(id) {
+  if (!requirePiBrowserOrPrompt("like tracks")) return;
   const t = state.tracks.find(x => x.id === id);
   if (!t) return;
   t.likes = (t.likes || 0) + 1;
@@ -1291,6 +1455,7 @@ function shareTrack(id) {
 }
 
 async function deleteTrack(id) {
+  if (!requirePiBrowserOrPrompt("delete tracks")) return;
   if (!state.founderKey) return openModal("Access Denied", "Founder Login required.");
   const ok = await snxConfirm({ title: "Delete Track", message: `Delete <strong>${escHtml(id)}</strong> permanently?`, okText: "Delete" });
   if (!ok) return;
@@ -1303,6 +1468,7 @@ async function deleteTrack(id) {
 }
 
 function openEditTrackModal(id) {
+  if (!requirePiBrowserOrPrompt("edit tracks")) return;
   if (!state.founderKey) return openModal("Access Denied", "Founder Login required.");
   const t = state.tracks.find(x => x.id === id);
   if (!t) return;
@@ -1404,12 +1570,14 @@ if (!rowCoverInput) {
   document.body.appendChild(rowCoverInput);
 }
 function editTrackCover(id) {
+  if (!requirePiBrowserOrPrompt("edit covers")) return;
   if (!state.founderKey) return openModal("Access Denied", "Founder Login required.");
   state.editingCoverTrackId = id; state.editingCardKey = null;
   rowCoverInput.value = ""; rowCoverInput.click();
 }
 function editCategoryCardCover(cardKey, event) {
   event?.stopPropagation();
+  if (!requirePiBrowserOrPrompt("edit card covers")) return;
   if (!state.founderKey) return openModal("Access Denied", "Founder Login required.");
   state.editingCardKey = cardKey; state.editingCoverTrackId = null;
   rowCoverInput.value = ""; rowCoverInput.click();
@@ -1482,7 +1650,7 @@ function renderCategoryCarousel() {
     label.textContent = `${state.langOffset + 1}–${state.langOffset + visible.length} of ${cards.length}`;
   }
 
-  const isFounder = Boolean(state.founderKey);
+  const isFounder = !isExternalReadOnly && Boolean(state.founderKey);
   const langHTML = visible.map((lang, i) => {
     const count = state.tracks.filter(t => (t.language || "Instrumental").toLowerCase() === lang.toLowerCase()).length;
     const cardKey = `lang:${lang}`;
@@ -1652,7 +1820,7 @@ function renderAll() {
   }).join("");
 
   document.getElementById("userStatus").textContent = `${state.profile.displayName || "Shiva@shivaguru87"}${hasProAccess() ? " • PRO" : ""}`;
-  document.getElementById("toggleProBtn").textContent = hasProAccess() ? "Pro Active" : "Enable Pro";
+  document.getElementById("toggleProBtn").textContent = isExternalReadOnly ? "Pi Browser Only" : (hasProAccess() ? "Pro Active" : "Enable Pro");
 
   renderProfileView();
   renderCheckoutView();
@@ -1680,6 +1848,7 @@ document.getElementById("admFile").addEventListener("change", e => {
 
 document.getElementById("adminForm").onsubmit = async e => {
   e.preventDefault();
+  if (!requirePiBrowserOrPrompt("publish tracks")) return;
   if (!state.founderKey) return openModal("Access Denied", "Please sign in with Founder Login first.");
   const btn = document.getElementById("admSubmitBtn");
   const out = document.getElementById("adminHashOut");
@@ -1732,6 +1901,7 @@ document.getElementById("adminForm").onsubmit = async e => {
 
 document.getElementById("exportBackupBtn")?.addEventListener("click", exportLocalBackup);
 document.getElementById("importBackupBtn")?.addEventListener("click", () => {
+  if (!requirePiBrowserOrPrompt("restore backups")) return;
   const inp = document.getElementById("backupFileInput");
   if (inp) { inp.value = ""; inp.click(); }
 });
@@ -1764,9 +1934,15 @@ document.getElementById("mpPlayBtn").onclick = () => state.playing ? pausePlayba
 document.getElementById("mpNextBtn").onclick = () => nextTrack(false);
 document.getElementById("mpShareBtn").onclick = () => state.tracks.length && shareTrack(state.currentTrackId || state.tracks[0].id);
 document.getElementById("mpCartBtn").onclick = () => switchView("subscribe");
-document.getElementById("toggleProBtn").onclick = () => switchView("subscribe");
+document.getElementById("toggleProBtn").onclick = () => {
+  if (!requirePiBrowserOrPrompt("manage Sonnix Pro")) return;
+  switchView("subscribe");
+};
 document.getElementById("subscribeBtn").onclick = activateSubscription;
-document.getElementById("clearCartBtn").onclick = () => { state.cartTrackIds = []; saveLocal(); syncCartBadges(); renderCheckoutView(); showToast("Cart cleared"); };
+document.getElementById("clearCartBtn").onclick = () => {
+  if (!requirePiBrowserOrPrompt("clear cart")) return;
+  state.cartTrackIds = []; saveLocal(); syncCartBadges(); renderCheckoutView(); showToast("Cart cleared");
+};
 document.getElementById("checkoutBuyBtn").onclick = completeCheckoutPurchase;
 document.getElementById("editProfileBtn").onclick = openEditProfileModal;
 document.getElementById("goCheckoutFromProfileBtn").onclick = () => switchView("subscribe");
@@ -1787,6 +1963,7 @@ document.getElementById("verifyBtn").onclick = () => {
   else out.innerHTML = `<strong>No match found.</strong>`;
 };
 
+initPiTestnetSdk();
 syncLanguageSelects();
 syncFounderUI(); syncPlayerUI(); renderAnalyticsStrip();
 loadTracks().then(() => { sendHeartbeat(); refreshRealtimeAnalytics(); });

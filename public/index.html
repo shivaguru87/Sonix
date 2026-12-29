@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Sonnix — AI Music & Commercial Beats on Pi</title>
   <link rel="stylesheet" href="styles.css" />
+  <script src="https://sdk.minepi.com/pi-sdk.js"></script>
 </head>
 <body>
   <!-- MOBILE HEADER -->
@@ -50,6 +51,7 @@
       </nav>
 
       <div class="sidebar-footer">
+        <button id="piAuthBtn" class="founder-link">Sign in with Pi Browser</button>
         <button id="founderLoginBtn" class="founder-link">Founder Login</button>
         <button id="founderLogoutBtn" class="founder-link hidden">Lock Founder Mode</button>
         <div><a href="/privacy">Privacy</a> • <a href="/terms">Terms</a></div>
@@ -58,6 +60,14 @@
 
     <!-- MAIN CONTENT -->
     <main class="main-content">
+      <div id="externalBanner" class="external-banner hidden">
+        <div>
+          <strong>Read-Only Preview (External Browser)</strong>
+          <span class="muted"> — All audio stops at 30s. Open inside Pi Browser for full playback, profile, cart & checkout.</span>
+        </div>
+        <button id="externalBannerOpenBtn" class="btn-primary btn-sm">Open in Pi Browser</button>
+      </div>
+
       <header class="topbar">
         <div class="live-pulse">
           <span class="dot"></span>
@@ -65,6 +75,7 @@
         </div>
         <div class="user-pill">
           <span id="userStatus">Shiva@shivaguru87</span>
+          <button id="piTopAuthBtn" class="btn-outline-sm">Pi Auth</button>
           <button id="toggleProBtn" class="btn-outline-sm">Enable Pro (Demo)</button>
         </div>
       </header>
@@ -377,6 +388,33 @@
     <div class="mp-actions">
       <button id="mpShareBtn" class="btn-outline-sm">Share</button>
       <button id="mpCartBtn" class="btn-primary btn-sm">Checkout (0)</button>
+    </div>
+  </div>
+
+  <!-- PI BROWSER REDIRECT / DOWNLOAD FALLBACK SCREEN -->
+  <div id="piBrowserGateOverlay" class="modal-overlay hidden">
+    <div class="glass-card pi-gate-card">
+      <div class="row-between">
+        <div class="brand">
+          <span class="logo-mark">S</span>
+          <span>Pi Browser Required</span>
+        </div>
+        <button id="piGateCloseBtn" class="snx-icon-btn">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="muted">
+          On external browsers like <strong>Sonnix.space</strong>, Sonnix runs in <strong>read-only 30-second preview mode</strong>.
+          Sign in, profile edits, playlists, cart/checkout, and Founder Admin require <strong>Pi Browser</strong>.
+        </p>
+        <div class="code-box">
+          Target URL: <code id="piGateUrl">https://sonnix.space</code><br>
+          Network: <strong>Pi Testnet</strong>
+        </div>
+        <div class="pi-gate-actions">
+          <button id="piGateOpenBtn" class="btn-primary">Open in Pi Browser</button>
+          <a id="piGateDownloadLink" class="btn-outline-sm pi-download-btn" href="https://minepi.com/pi-browser/" target="_blank" rel="noopener noreferrer">Download Pi Browser App</a>
+        </div>
+      </div>
     </div>
   </div>
 

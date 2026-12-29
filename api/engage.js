@@ -1,7 +1,10 @@
 import { neon } from "@neondatabase/serverless";
 
 function getSql() {
-  const url = process.env.SONIX_DB_DATABASE_URL || process.env.SONIX_DB_POSTGRES_URL || process.env.DATABASE_URL;
+  const url =
+    process.env.SONIX_DB_DATABASE_URL ||
+    process.env.SONIX_DB_POSTGRES_URL ||
+    process.env.DATABASE_URL;
   if (!url) throw new Error("Database URL env var is missing");
   return neon(url);
 }
@@ -20,7 +23,7 @@ export default async function handler(req, res) {
   const sql = getSql();
 
   try {
-    const { track_id, action, license, device_type } = req.body || {};
+    const { track_id, action, license, device_type, pi_auth } = req.body || {};
     if (!track_id || !ALLOWED[action]) {
       return res.status(400).json({ error: "Invalid track_id or action" });
     }
@@ -50,23 +53,55 @@ export default async function handler(req, res) {
       } catch {}
 
       if (license?.code) {
+        const pricePi = Number(license.pricePi) || 0.1;
+        const bundleId = license.bundleId || null;
+        const discountPct = Number(license.discountPct) || 0;
+        const buyerName = license.buyer || pi_auth?.username || null;
+        const piUid = license.piUid || pi_auth?.uid || null;
+        const verified = Boolean(license.verified);
+
         try {
           await sql`
-            INSERT INTO track_licenses (code, track_id, title, price_pi, memo, txid, master_hash, country, region)
-            VALUES (${license.code}, ${track_id}, ${license.title}, ${Number(license.pricePi) || 0.1}, ${license.memo}, ${license.txid}, ${license.hash || null}, ${country}, ${region})
+            INSERT INTO track_licenses (
+              code, track_id, title, price_pi, memo, txid, master_hash,
+              country, region, bundle_id, discount_pct, buyer_name, pi_uid, verified
+            )
+            VALUES (
+              ${license.code}, ${track_id}, ${license.title}, ${pricePi}, ${license.memo},
+              ${license.txid}, ${license.hash || null}, ${country}, ${region},
+              ${bundleId}, ${discountPct}, ${buyerName}, ${piUid}, ${verified}
+            )
             ON CONFLICT (code) DO NOTHING
           `;
         } catch {
-          await sql`
-            INSERT INTO track_licenses (code, track_id, title, price_pi, memo, txid, master_hash)
-            VALUES (${license.code}, ${track_id}, ${license.title}, ${Number(license.pricePi) || 0.1}, ${license.memo}, ${license.txid}, ${license.hash || null})
-            ON CONFLICT (code) DO NOTHING
-          `;
+          try {
+            await sql`
+              INSERT INTO track_licenses (code, track_id, title, price_pi, memo, txid, master_hash, country, region)
+              VALUES (${license.code}, ${track_id}, ${license.title}, ${pricePi}, ${license.memo}, ${license.txid}, ${license.hash || null}, ${country}, ${region})
+              ON CONFLICT (code) DO NOTHING
+            `;
+          } catch {
+            await sql`
+              INSERT INTO track_licenses (code, track_id, title, price_pi, memo, txid, master_hash)
+              VALUES (${license.code}, ${track_id}, ${license.title}, ${pricePi}, ${license.memo}, ${license.txid}, ${license.hash || null})
+              ON CONFLICT (code) DO NOTHING
+            `;
+          }
         }
+
         try {
+          const bundleLabel = bundleId ? ` • ${bundleId}` : "";
+          const discLabel = discountPct ? ` (${discountPct}% off)` : "";
           await sql`
             INSERT INTO activity_log (event_type, track_id, track_title, details, country, region)
-            VALUES ('license_issued', ${track_id}, ${license.title || track_id}, ${`${Number(license.pricePi) || 0.1} Pi • ${license.code}`}, ${country}, ${region})
+            VALUES (
+              'license_issued',
+              ${track_id},
+              ${license.title || track_id},
+              ${`${pricePi} Pi${discLabel} • ${license.code}${bundleLabel}`},
+              ${country},
+              ${region}
+            )
           `;
         } catch {}
       }
