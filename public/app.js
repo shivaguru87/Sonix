@@ -785,6 +785,28 @@ async function runPiPaymentFlow({ amountPi, memo, metadata }) {
   });
 }
 
+async function handleIncompletePiPayment(payment) {
+  const paymentId = payment?.identifier;
+  const txid = payment?.transaction?.txid;
+  if (!paymentId) return;
+
+  try {
+    if (txid) {
+      await fetch("/api/payments/complete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ paymentId, txid })
+      });
+      showToast("Recovered incomplete Pi payment");
+    } else {
+      await fetch(`/api/payments/status?paymentId=${encodeURIComponent(paymentId)}`);
+      showToast("Checked pending Pi payment status");
+    }
+  } catch {
+    showToast("Pending Pi Testnet payment detected");
+  }
+}
+
 async function activateSubscription() {
   if (!requirePiBrowserOrPrompt("subscribe")) return;
   try {
