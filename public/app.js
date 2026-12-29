@@ -1,5 +1,5 @@
 // Launch switch: set to false for live Pi Network payments without changing UI flows.
-const DEMO_MODE = true;
+const DEMO_MODE = false;
 // Pi Testnet sandbox flag: true for Pi Testnet, false for Mainnet.
 const PI_SANDBOX = true;
 
