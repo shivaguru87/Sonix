@@ -1246,3 +1246,81 @@ body.external-readonly #founderLoginBtn,
 body.external-readonly #navProBtn {
   opacity: 0.55;
 }
+
+/* Prevent horizontal bleed on mobile */
+html, body, .main, .view, #view-profile {
+  max-width: 100%;
+  overflow-x: hidden;
+  box-sizing: border-box;
+}
+
+/* Wrap long transaction IDs, license codes, and hashes inside history rows */
+.lb-row,
+#subscriptionHistoryList .lb-row,
+#licensesList .lb-row {
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.lb-row > div,
+#subscriptionHistoryList code,
+#licensesList code {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+
+/* Keep Profile header, stats, and buttons inside the card on mobile */
+@media (max-width: 640px) {
+  .row-between {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .profile-card,
+  #view-profile .glass-card {
+    max-width: 100%;
+    overflow: hidden;
+  }
+
+  #profileStats,
+  .profile-stats,
+  .profile-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  #profilePlanBadge {
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+
+  /* Keep mini-player Checkout button from clipping on the right */
+  .mini-player {
+    max-width: 100vw;
+    overflow: hidden;
+    gap: 6px;
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+
+  .mini-player .mp-info,
+  #mpTitle,
+  #mpMeta {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  #mpCartBtn {
+    flex-shrink: 0;
+    padding: 6px 10px;
+    font-size: 0.72rem;
+    white-space: nowrap;
+  }
+}
+
