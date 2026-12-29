@@ -815,22 +815,41 @@ async function activateSubscription() {
       memo: `SNX|PRO|${state.profile.displayName}`,
       metadata: { plan: "pro_monthly", buyer: state.profile.displayName }
     });
+    if (pay.mode !== "live" || !pay.txid) {
+      throw new Error("Live Pi Testnet payment was not completed.");
+    }
+
+    const startDate = new Date();
+    const expiryDate = new Date(startDate);
+    expiryDate.setDate(expiryDate.getDate() + 30);
+
+    const startIso = startDate.toISOString().slice(0, 10);
+    const expiryIso = expiryDate.toISOString().slice(0, 10);
+
     state.isPro = true;
+    state.proExpiresAt = expiryIso;
     state.subscriptionHistory.unshift({
       plan: "Sonnix Pro (Monthly)",
       amountPi: PRO_MONTHLY_PI,
       txid: pay.txid,
       mode: pay.mode,
-      date: new Date().toISOString().slice(0, 10),
+      date: startIso,
+      expiresAt: expiryIso,
       status: "Active"
     });
     saveLocal();
     renderAll();
     syncPlayerUI();
-    showToast("Sonnix Pro activated");
+    showToast(`Sonnix Pro active until ${expiryIso}`);
     openModal("Sonnix Pro Active", `
       <p>Plan: <strong>Sonnix Pro (1 Pi/month)</strong></p>
-      <div class="code-box">Tx ID: ${escHtml(pay.txid)}<br>Mode: ${escHtml(pay.mode.toUpperCase())}<br>Final Sale: No refunds once activated.</div>
+      <div class="code-box">
+        Tx ID: ${escHtml(pay.txid)}<br>
+        Mode: ${escHtml(pay.mode.toUpperCase())}<br>
+        Activated: ${escHtml(startIso)}<br>
+        Expires: ${escHtml(expiryIso)}<br>
+        Final Sale: No refunds once activated.
+      </div>
     `);
   } catch (err) {
     openModal("Subscription Failed", escHtml(err.message));
