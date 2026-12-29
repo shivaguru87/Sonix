@@ -9,13 +9,23 @@ function getSql() {
   return neon(url);
 }
 
+function isTestnetMode() {
+  const sandbox = String(process.env.PI_SANDBOX ?? "true").trim().toLowerCase();
+  const network = String(process.env.PI_NETWORK ?? process.env.NETWORK_MODE ?? "testnet")
+    .trim()
+    .toLowerCase();
+  if (network === "mainnet" && sandbox === "false") return false;
+  return sandbox !== "false" || network !== "mainnet";
+}
+
 const ALLOWED = {
   listen: "listens",
   like: "likes",
   favorite_inc: "favorites",
   favorite_dec: "favorites",
   save: "saves",
-  download: "downloads"
+  download: "downloads",
+  testnet_license_record: "downloads"
 };
 
 export default async function handler(req, res) {
@@ -28,6 +38,7 @@ export default async function handler(req, res) {
       return res.status(400).json({ error: "Invalid track_id or action" });
     }
 
+    const testnet = isTestnetMode();
     const country = req.headers["x-vercel-ip-country"] || req.headers["cf-ipcountry"] || "Global";
     const region = req.headers["x-vercel-ip-country-region"] || "Unknown";
 
@@ -42,15 +53,20 @@ export default async function handler(req, res) {
       rows = await sql`UPDATE tracks SET favorites = GREATEST(0, favorites - 1) WHERE id = ${track_id} RETURNING *`;
     } else if (action === "save") {
       rows = await sql`UPDATE tracks SET saves = saves + 1 WHERE id = ${track_id} RETURNING *`;
-    } else if (action === "download") {
-      rows = await sql`UPDATE tracks SET downloads = downloads + 1 WHERE id = ${track_id} RETURNING *`;
-
-      try {
-        await sql`
-          INSERT INTO download_events (track_id, country, region, device_type)
-          VALUES (${track_id}, ${country}, ${region}, ${device_type || "Desktop"})
-        `;
-      } catch {}
+    } else if (action === "download" || action === "testnet_license_record") {
+      if (testnet) {
+        // Testnet rule: keep everything else working, record test license metadata,
+        // and strictly block download increments, download_events, and file URLs.
+        rows = await sql`SELECT * FROM tracks WHERE id = ${track_id}`;
+      } else {
+        rows = await sql`UPDATE tracks SET downloads = downloads + 1 WHERE id = ${track_id} RETURNING *`;
+        try {
+          await sql`
+            INSERT INTO download_events (track_id, country, region, device_type)
+            VALUES (${track_id}, ${country}, ${region}, ${device_type || "Desktop"})
+          `;
+        } catch {}
+      }
 
       if (license?.code) {
         const pricePi = Number(license.pricePi) || 0.1;
@@ -58,7 +74,7 @@ export default async function handler(req, res) {
         const discountPct = Number(license.discountPct) || 0;
         const buyerName = license.buyer || pi_auth?.username || null;
         const piUid = license.piUid || pi_auth?.uid || null;
-        const verified = Boolean(license.verified);
+        const verified = Boolean(license.verified) && !testnet;
 
         try {
           await sql`
@@ -92,19 +108,31 @@ export default async function handler(req, res) {
         try {
           const bundleLabel = bundleId ? ` • ${bundleId}` : "";
           const discLabel = discountPct ? ` (${discountPct}% off)` : "";
+          const modeLabel = testnet ? " • TESTNET_RECORD_ONLY" : "";
           await sql`
             INSERT INTO activity_log (event_type, track_id, track_title, details, country, region)
             VALUES (
-              'license_issued',
+              ${testnet ? "testnet_license_recorded" : "license_issued"},
               ${track_id},
               ${license.title || track_id},
-              ${`${pricePi} Pi${discLabel} • ${license.code}${bundleLabel}`},
+              ${`${pricePi} Pi${discLabel} • ${license.code}${bundleLabel}${modeLabel}`},
               ${country},
               ${region}
             )
           `;
         } catch {}
       }
+
+      if (!rows?.length) return res.status(404).json({ error: "Track not found" });
+
+      const safeTrack = testnet ? { ...rows[0], audio_url: null } : rows[0];
+      return res.status(200).json({
+        track: safeTrack,
+        network: testnet ? "testnet" : "mainnet",
+        download_blocked: testnet,
+        testnet_record_only: testnet,
+        download_url: testnet ? null : rows[0].audio_url || null
+      });
     }
 
     if (!rows?.length) return res.status(404).json({ error: "Track not found" });
