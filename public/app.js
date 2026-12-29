@@ -4,6 +4,7 @@ const DEMO_MODE = false;
 const PI_SANDBOX = true;
 
 const REFERRAL_CODE = "shivaguru87";
+const FOUNDER_PRO_USERNAMES = ["shivaguru87"];
 const REFERRAL_LINK = `https://minepi.com/${REFERRAL_CODE}`;
 const PI_BROWSER_DOWNLOAD_URL = "https://minepi.com/pi-browser/";
 const DEFAULT_COVER_URL = "/assets/default-cover.jpg";
@@ -70,6 +71,7 @@ let downloadSubTab = "top5";
 
 const state = {
   isPro: localStorage.getItem("sonnix_demo_pro") === "true",
+  proExpiresAt: localStorage.getItem("sonnix_pro_expires_at") || null,
   founderKey: sessionStorage.getItem("sonnix_founder_key") || "",
   piAuth: loadLocal("sonnix_pi_auth", null),
   piReady: false,
@@ -104,6 +106,36 @@ const state = {
   liveCount: 0,
   liveRegions: "Waiting for active listeners"
 };
+
+function normalizeUsername(val) {
+  return String(val || "")
+    .trim()
+    .toLowerCase()
+    .replace(/^@+/, "")
+    .split("@")
+    .pop();
+}
+
+function isFounderProUser() {
+  if (state.founderKey) return true;
+  const candidates = [
+    state.piAuth?.username,
+    state.profile?.displayName
+  ].map(normalizeUsername);
+  return candidates.some(name => FOUNDER_PRO_USERNAMES.includes(name));
+}
+
+if (!DEMO_MODE && state.isPro && !isFounderProUser()) {
+  const hasLivePro = (state.subscriptionHistory || []).some(
+    s => s.mode === "live" && s.txid && s.status === "Active"
+  );
+  if (!hasLivePro) {
+    state.isPro = false;
+    state.proExpiresAt = null;
+    localStorage.setItem("sonnix_demo_pro", "false");
+    localStorage.removeItem("sonnix_pro_expires_at");
+  }
+}
 
 audioEl.volume = state.volume;
 
@@ -148,9 +180,26 @@ function initPiTestnetSdk() {
   }
 }
 
-function handleIncompletePiPayment(payment) {
-  console.warn("Incomplete Pi Testnet payment found:", payment?.identifier || payment);
-  showToast("Pending Pi Testnet payment detected");
+async function handleIncompletePiPayment(payment) {
+  const paymentId = payment?.identifier;
+  const txid = payment?.transaction?.txid;
+  if (!paymentId) return;
+
+  try {
+    if (txid) {
+      await fetch("/api/payments/complete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ paymentId, txid })
+      });
+      showToast("Recovered incomplete Pi payment");
+    } else {
+      await fetch(`/api/payments/status?paymentId=${encodeURIComponent(paymentId)}`);
+      showToast("Checked pending Pi payment status");
+    }
+  } catch {
+    showToast("Pending Pi Testnet payment detected");
+  }
 }
 
 async function authenticateWithPi(interactive = true) {
@@ -177,6 +226,9 @@ async function authenticateWithPi(interactive = true) {
     if (user.username && (!state.profile.displayName || state.profile.displayName === "Shiva@shivaguru87")) {
       state.profile.displayName = user.username;
     }
+    if (isFounderProUser()) {
+      state.isPro = true;
+    }
     saveLocal();
     renderAll();
     if (interactive && user.username) showToast(`Signed in as ${user.username}`);
@@ -194,7 +246,10 @@ function syncModeBadges() {
   if (m) m.textContent = label;
   if (d) d.textContent = label;
   const subBtn = document.getElementById("subscribeBtn");
-  if (subBtn) subBtn.textContent = DEMO_MODE ? "Activate Pro (Demo)" : "Subscribe (1 Pi / mo)";
+  if (subBtn) {
+    if (isFounderProUser()) subBtn.textContent = "Founder Pro Active (Free)";
+    else subBtn.textContent = DEMO_MODE ? "Activate Pro (Demo)" : "Subscribe (1 Pi / mo)";
+  }
   const buyBtn = document.getElementById("checkoutBuyBtn");
   if (buyBtn) buyBtn.textContent = DEMO_MODE ? "Complete Purchase (Demo)" : "Pay with Pi Network";
 
@@ -267,6 +322,7 @@ function syncCategoryFilter() {
 
 function hasProAccess() {
   if (isExternalReadOnly) return false;
+  if (isFounderProUser()) return true;
   return Boolean(state.isPro);
 }
 
@@ -285,6 +341,7 @@ function saveLocal() {
   localStorage.setItem("sonnix_custom_languages", JSON.stringify(state.customLanguages));
   localStorage.setItem("sonnix_card_covers", JSON.stringify(state.cardCovers));
   localStorage.setItem("sonnix_demo_pro", state.isPro ? "true" : "false");
+  if (state.proExpiresAt) localStorage.setItem("sonnix_pro_expires_at", state.proExpiresAt);
   if (state.piAuth) localStorage.setItem("sonnix_pi_auth", JSON.stringify(state.piAuth));
   if (state.currentTrackId) localStorage.setItem("sonnix_last_track", state.currentTrackId);
 }
@@ -450,15 +507,19 @@ document.getElementById("founderLoginBtn").onclick = async () => {
   const res = await fetch("/api/tracks?verify=1", { headers: { "x-founder-key": key } });
   if (!res.ok) return openModal("Access Denied", "Incorrect Founder Admin key.");
   state.founderKey = key;
+  state.isPro = true;
   sessionStorage.setItem("sonnix_founder_key", key);
+  saveLocal();
   syncFounderUI();
+  renderAll();
   switchView("admin");
-  showToast("Founder Mode unlocked");
+  showToast("Founder Mode & Pro unlocked");
 };
 document.getElementById("founderLogoutBtn").onclick = () => {
   state.founderKey = "";
   sessionStorage.removeItem("sonnix_founder_key");
   syncFounderUI();
+  renderAll();
   switchView("home");
 };
 
@@ -785,31 +846,44 @@ async function runPiPaymentFlow({ amountPi, memo, metadata }) {
   });
 }
 
-async function handleIncompletePiPayment(payment) {
-  const paymentId = payment?.identifier;
-  const txid = payment?.transaction?.txid;
-  if (!paymentId) return;
-
-  try {
-    if (txid) {
-      await fetch("/api/payments/complete", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ paymentId, txid })
-      });
-      showToast("Recovered incomplete Pi payment");
-    } else {
-      await fetch(`/api/payments/status?paymentId=${encodeURIComponent(paymentId)}`);
-      showToast("Checked pending Pi payment status");
-    }
-  } catch {
-    showToast("Pending Pi Testnet payment detected");
-  }
-}
-
 async function activateSubscription() {
   if (!requirePiBrowserOrPrompt("subscribe")) return;
   try {
+    const startDate = new Date();
+    const expiryDate = new Date(startDate);
+    expiryDate.setDate(expiryDate.getDate() + 30);
+    const startIso = startDate.toISOString().slice(0, 10);
+    const expiryIso = expiryDate.toISOString().slice(0, 10);
+
+    if (isFounderProUser()) {
+      const founderTx = "FOUNDER_FREE_shivaguru87";
+      state.isPro = true;
+      state.proExpiresAt = expiryIso;
+      state.subscriptionHistory.unshift({
+        plan: "Sonnix Pro (Founder Free)",
+        amountPi: 0,
+        txid: founderTx,
+        mode: "founder_free",
+        date: startIso,
+        expiresAt: expiryIso,
+        status: "Active"
+      });
+      saveLocal();
+      renderAll();
+      syncPlayerUI();
+      showToast("Founder Pro active (0 Pi)");
+      openModal("Sonnix Pro Active (Founder)", `
+        <p>Plan: <strong>Sonnix Pro (Founder Access • 0 Pi)</strong></p>
+        <div class="code-box">
+          Account: ${escHtml(state.piAuth?.username || state.profile.displayName)}<br>
+          Mode: FOUNDER_FREE<br>
+          Activated: ${escHtml(startIso)}<br>
+          Expires: ${escHtml(expiryIso)}
+        </div>
+      `);
+      return;
+    }
+
     const pay = await runPiPaymentFlow({
       amountPi: PRO_MONTHLY_PI,
       memo: `SNX|PRO|${state.profile.displayName}`,
@@ -818,13 +892,6 @@ async function activateSubscription() {
     if (pay.mode !== "live" || !pay.txid) {
       throw new Error("Live Pi Testnet payment was not completed.");
     }
-
-    const startDate = new Date();
-    const expiryDate = new Date(startDate);
-    expiryDate.setDate(expiryDate.getDate() + 30);
-
-    const startIso = startDate.toISOString().slice(0, 10);
-    const expiryIso = expiryDate.toISOString().slice(0, 10);
 
     state.isPro = true;
     state.proExpiresAt = expiryIso;
@@ -969,6 +1036,7 @@ function renderProfileView() {
   nameEl.textContent = state.profile.displayName || "Shiva@shivaguru87";
   if (planEl) {
     if (isExternalReadOnly) planEl.textContent = "Plan: Read-Only Preview (Open in Pi Browser)";
+    else if (isFounderProUser()) planEl.textContent = "Plan: Sonnix Pro (Founder Free • Active)";
     else planEl.textContent = hasProAccess() ? "Plan: Sonnix Pro (1 Pi / month • Active)" : "Plan: Free Tier";
   }
 
@@ -1879,8 +1947,11 @@ function renderAll() {
       </div>`;
   }).join("");
 
-  document.getElementById("userStatus").textContent = `${state.profile.displayName || "Shiva@shivaguru87"}${hasProAccess() ? " • PRO" : ""}`;
-  document.getElementById("toggleProBtn").textContent = isExternalReadOnly ? "Pi Browser Only" : (hasProAccess() ? "Pro Active" : "Enable Pro");
+  const proTag = hasProAccess() ? (isFounderProUser() ? " • FOUNDER PRO" : " • PRO") : "";
+  document.getElementById("userStatus").textContent = `${state.profile.displayName || "Shiva@shivaguru87"}${proTag}`;
+  document.getElementById("toggleProBtn").textContent = isExternalReadOnly
+    ? "Pi Browser Only"
+    : (hasProAccess() ? (isFounderProUser() ? "Founder Pro" : "Pro Active") : "Enable Pro");
 
   renderProfileView();
   renderCheckoutView();
