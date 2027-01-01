@@ -1330,6 +1330,13 @@ textarea.snx-input {
   line-height: 1.45;
 }
 
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  overflow: hidden;
+}
+
 .brand-logo {
   width: 36px;
   height: 36px;
@@ -1337,14 +1344,6 @@ textarea.snx-input {
   object-fit: cover;
   display: block;
   flex-shrink: 0;
-}
-
-.brand-row,
-.sidebar-brand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  overflow: hidden;
 }
 
 
