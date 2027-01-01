@@ -25,6 +25,8 @@ const DEFAULT_LANG_CARDS = [
   "Punjabi", "Spanish", "Arabic", "French", "Japanese", "Korean"
 ];
 
+const DEFAULT_MOODS = ["Calm", "Energetic", "Inspiring", "Dark"];
+
 const DEFAULT_ANNOUNCEMENTS = [
   {
     id: "ann_mainnet",
@@ -111,6 +113,7 @@ const state = {
   editingCoverTrackId: null,
   editingCardKey: null,
   customLanguages: loadLocal("sonnix_custom_languages", []),
+  customMoods: loadLocal("sonnix_custom_moods", []),
   cardCovers: loadLocal("sonnix_card_covers", {}),
   announcements: loadLocal("sonnix_announcements", DEFAULT_ANNOUNCEMENTS),
   profile: loadLocal("sonnix_profile", {
@@ -349,7 +352,7 @@ function syncLanguageSelects(selectedValue = null) {
     const prev = filterSel.value || "all";
     filterSel.innerHTML = `<option value="all">All Languages</option>` +
       langs.map(l => `<option value="${escHtml(l)}">${escHtml(l)}</option>`).join("");
-    filterSel.value = langs.includes(prev) ? prev : "all";
+    filterSel.value = langs.some(l => l.toLowerCase() === prev.toLowerCase()) ? prev : "all";
   }
 
   const admSel = document.getElementById("admLanguage");
@@ -361,6 +364,53 @@ function syncLanguageSelects(selectedValue = null) {
     admSel.value = langs.includes(prev) ? prev : "Instrumental";
   }
 }
+
+function getMoodOptions() {
+  const merged = [...DEFAULT_MOODS];
+  state.customMoods.forEach(mood => {
+    const clean = String(mood || "").trim();
+    if (!clean) return;
+    if (!merged.some(m => m.toLowerCase() === clean.toLowerCase())) {
+      merged.push(clean);
+    }
+  });
+  return merged;
+}
+
+function registerMood(mood) {
+  const clean = String(mood || "").trim();
+  if (!clean || clean === "__custom__") return;
+  const exists = getMoodOptions().some(m => m.toLowerCase() === clean.toLowerCase());
+  if (!exists) {
+    state.customMoods.push(clean);
+    localStorage.setItem("sonnix_custom_moods", JSON.stringify(state.customMoods));
+  }
+  syncMoodSelects(clean);
+}
+
+function syncMoodSelects(selectedValue = null) {
+  const moods = getMoodOptions();
+  const filterSel = document.getElementById("filterMood");
+  if (filterSel) {
+    const prev = filterSel.value || "all";
+    filterSel.innerHTML = `<option value="all">All Moods</option>` +
+      moods.map(m => `<option value="${escHtml(m)}">${escHtml(m)}</option>`).join("");
+    filterSel.value = moods.some(m => m.toLowerCase() === prev.toLowerCase()) ? prev : "all";
+  }
+
+  const admSel = document.getElementById("admMood");
+  if (admSel) {
+    const prev = selectedValue || admSel.value || "Calm";
+    admSel.innerHTML =
+      moods.map(m => `<option value="${escHtml(m)}">${escHtml(m)}</option>`).join("") +
+      `<option value="__custom__">+ Custom Mood (add new)...</option>`;
+    admSel.value = moods.includes(prev) ? prev : "Calm";
+  }
+}
+
+document.getElementById("admMood")?.addEventListener("change", e => {
+  document.getElementById("admCustomMood")?.classList.toggle("hidden", e.target.value !== "__custom__");
+});
 
 function syncCategoryFilter() {
   const catSel = document.getElementById("filterCategory");
@@ -400,6 +450,7 @@ function saveLocal() {
   localStorage.setItem("sonnix_shuffle", state.shuffle ? "true" : "false");
   localStorage.setItem("sonnix_volume", String(state.volume));
   localStorage.setItem("sonnix_custom_languages", JSON.stringify(state.customLanguages));
+  localStorage.setItem("sonnix_custom_moods", JSON.stringify(state.customMoods));
   localStorage.setItem("sonnix_card_covers", JSON.stringify(state.cardCovers));
   localStorage.setItem("sonnix_announcements", JSON.stringify(state.announcements));
   localStorage.setItem("sonnix_demo_pro", state.isPro ? "true" : "false");
@@ -1169,6 +1220,7 @@ function buildBackupPayload() {
     subscription_history: state.subscriptionHistory,
     announcements: state.announcements,
     custom_languages: state.customLanguages,
+    custom_moods: state.customMoods,
     card_covers: state.cardCovers,
     tracks: state.tracks
   };
@@ -1249,6 +1301,8 @@ async function restoreBackupFile(file) {
     if (Array.isArray(parsed.licenses)) state.licenses = parsed.licenses;
     if (Array.isArray(parsed.subscription_history)) state.subscriptionHistory = parsed.subscription_history;
     if (Array.isArray(parsed.announcements)) state.announcements = parsed.announcements;
+    if (Array.isArray(parsed.custom_languages)) state.customLanguages = parsed.custom_languages;
+    if (Array.isArray(parsed.custom_moods)) state.customMoods = parsed.custom_moods;
     if (parsed.pro_expires_at) state.proExpiresAt = parsed.pro_expires_at;
     saveLocal();
     await loadTracks();
@@ -1484,7 +1538,7 @@ function renderAnalyticsStrip() {
 setInterval(() => { if (state.playing) sendHeartbeat(); }, 20000);
 setInterval(refreshRealtimeAnalytics, 12000);
 
-// Playlist Picker & Manager (unchanged)
+// Playlist Picker & Manager
 function openPlaylistPicker(trackId) {
   if (!requirePiBrowserOrPrompt("save tracks to playlists")) return;
   const t = state.tracks.find(x => x.id === trackId);
@@ -1694,6 +1748,14 @@ function openEditTrackModal(id) {
   if (!state.founderKey) return openModal("Access Denied", "Founder Login required.");
   const t = state.tracks.find(x => x.id === id);
   if (!t) return;
+
+  const langs = getLangCards();
+  const moods = getMoodOptions();
+  const currentLang = (t.language || "Instrumental").trim();
+  const currentMood = (t.mood || "Calm").trim();
+  const langOptions = langs.some(l => l.toLowerCase() === currentLang.toLowerCase()) ? langs : [currentLang, ...langs];
+  const moodOptions = moods.some(m => m.toLowerCase() === currentMood.toLowerCase()) ? moods : [currentMood, ...moods];
+
   openModal(`Edit — ${t.id}`, `
     <form id="editTrackForm" class="admin-form" style="max-width:100%">
       <input type="text" id="edTitle" value="${escHtml(t.title)}" placeholder="Track Title" required />
@@ -1707,8 +1769,16 @@ function openEditTrackModal(id) {
         <option value="work" ${t.primary_section === "work" ? "selected" : ""}>For Work & Industries</option>
       </select>
       <input type="text" id="edCategory" value="${escHtml(t.category || "")}" placeholder="Category" required />
-      <input type="text" id="edLanguage" value="${escHtml(t.language || "Instrumental")}" placeholder="Language" required />
-      <select id="edMood">${["Calm", "Energetic", "Inspiring", "Dark"].map(m => `<option value="${m}" ${t.mood === m ? "selected" : ""}>${m}</option>`).join("")}</select>
+      <select id="edLanguage">
+        ${langOptions.map(l => `<option value="${escHtml(l)}" ${l.toLowerCase() === currentLang.toLowerCase() ? "selected" : ""}>${escHtml(l)}</option>`).join("")}
+        <option value="__custom__">+ Custom Language (add new)...</option>
+      </select>
+      <input type="text" id="edCustomLanguage" class="hidden" placeholder="Enter new language name" />
+      <select id="edMood">
+        ${moodOptions.map(m => `<option value="${escHtml(m)}" ${m.toLowerCase() === currentMood.toLowerCase() ? "selected" : ""}>${escHtml(m)}</option>`).join("")}
+        <option value="__custom__">+ Custom Mood (add new)...</option>
+      </select>
+      <input type="text" id="edCustomMood" class="hidden" placeholder="Enter new mood name" />
       <input type="number" id="edBpm" value="${Number(t.bpm || 110)}" required />
       <input type="number" id="edDuration" value="${Number(t.duration_sec || 0)}" min="1" />
       <input type="number" id="edPrice" value="${Number(t.download_price_pi || 0.1)}" step="0.05" min="0.1" required />
@@ -1720,6 +1790,13 @@ function openEditTrackModal(id) {
       <div id="edStatus" class="muted"></div>
     </form>
   `);
+
+  document.getElementById("edLanguage")?.addEventListener("change", e => {
+    document.getElementById("edCustomLanguage")?.classList.toggle("hidden", e.target.value !== "__custom__");
+  });
+  document.getElementById("edMood")?.addEventListener("change", e => {
+    document.getElementById("edCustomMood")?.classList.toggle("hidden", e.target.value !== "__custom__");
+  });
 
   document.getElementById("editTrackForm").onsubmit = async e => {
     e.preventDefault();
@@ -1746,7 +1823,15 @@ function openEditTrackModal(id) {
         if (!up.ok) throw new Error(upData.error || "Audio upload failed");
         audioUrl = upData.url;
       }
-      const newLang = document.getElementById("edLanguage").value.trim() || "Instrumental";
+      const edLangSel = document.getElementById("edLanguage").value;
+      const newLang = edLangSel === "__custom__"
+        ? (document.getElementById("edCustomLanguage").value.trim() || "Instrumental")
+        : edLangSel;
+      const edMoodSel = document.getElementById("edMood").value;
+      const newMood = edMoodSel === "__custom__"
+        ? (document.getElementById("edCustomMood").value.trim() || "Calm")
+        : edMoodSel;
+
       const res = await fetch("/api/tracks", {
         method: "PATCH",
         headers: { "Content-Type": "application/json", "x-founder-key": state.founderKey },
@@ -1757,7 +1842,7 @@ function openEditTrackModal(id) {
           primary_section: document.getElementById("edSection").value,
           category: document.getElementById("edCategory").value.trim(),
           language: newLang,
-          mood: document.getElementById("edMood").value,
+          mood: newMood,
           bpm: Number(document.getElementById("edBpm").value),
           duration_sec: Number(document.getElementById("edDuration").value) || t.duration_sec || 0,
           download_price_pi: Math.max(0.1, Number(document.getElementById("edPrice").value)),
@@ -1769,6 +1854,7 @@ function openEditTrackModal(id) {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Update failed");
       registerLanguage(newLang);
+      registerMood(newMood);
       await loadTracks();
       if (state.currentTrackId === t.id && audioUrl) audioEl.src = audioUrl;
       closeModal(); showToast(`Updated ${t.id}`);
@@ -1882,7 +1968,7 @@ function getFilteredExploreTracks() {
     if (fl !== "all" && lang.toLowerCase() !== fl.toLowerCase()) return false;
     if (fv === "vocals" && !t.has_vocals) return false;
     if (fv === "instrumental" && t.has_vocals) return false;
-    if (fm !== "all" && t.mood !== fm) return false;
+    if (fm !== "all" && (t.mood || "").toLowerCase() !== fm.toLowerCase()) return false;
     if (fd === "short" && t.duration_sec >= 60) return false;
     if (fd === "medium" && (t.duration_sec < 60 || t.duration_sec > 180)) return false;
     if (fd === "long" && t.duration_sec <= 180) return false;
@@ -1929,7 +2015,10 @@ async function loadTracks() {
     const res = await fetch("/api/tracks");
     const data = await res.json();
     state.tracks = data.tracks || [];
-    state.tracks.forEach(t => { if (t.language) registerLanguage(t.language); });
+    state.tracks.forEach(t => {
+      if (t.language) registerLanguage(t.language);
+      if (t.mood) registerMood(t.mood);
+    });
     syncCategoryFilter();
     if (!state.queueIds.length && state.tracks.length) state.queueIds = state.tracks.map(t => t.id);
     if (state.currentTrackId) {
@@ -2000,6 +2089,8 @@ document.getElementById("adminForm").onsubmit = async e => {
   if (!file) return;
   const langSel = document.getElementById("admLanguage").value;
   const language = langSel === "__custom__" ? (document.getElementById("admCustomLanguage").value.trim() || "Other") : langSel;
+  const moodSel = document.getElementById("admMood").value;
+  const mood = moodSel === "__custom__" ? (document.getElementById("admCustomMood").value.trim() || "Calm") : moodSel;
   btn.disabled = true; btn.textContent = "Uploading...";
   out.textContent = "Calculating SHA-256 hash & uploading...";
   try {
@@ -2023,7 +2114,8 @@ document.getElementById("adminForm").onsubmit = async e => {
         track_type: document.getElementById("admType")?.value || "song",
         primary_section: document.getElementById("admSection").value,
         category: document.getElementById("admCategory").value.trim(),
-        language, mood: document.getElementById("admMood").value,
+        language,
+        mood,
         bpm: Number(document.getElementById("admBpm").value),
         duration_sec: Number(document.getElementById("admDuration").value) || 0,
         download_price_pi: Math.max(0.1, Number(document.getElementById("admPrice").value)),
@@ -2035,8 +2127,11 @@ document.getElementById("adminForm").onsubmit = async e => {
     const saveData = await saveRes.json();
     if (!saveRes.ok) throw new Error(saveData.error || "Saving failed");
     registerLanguage(language);
+    registerMood(mood);
     out.textContent = `Published ${saveData.track.id} (${saveData.track.title})`;
-    e.target.reset(); document.getElementById("admCustomLanguage").classList.add("hidden");
+    e.target.reset();
+    document.getElementById("admCustomLanguage").classList.add("hidden");
+    document.getElementById("admCustomMood")?.classList.add("hidden");
     await loadTracks(); showToast(`Published ${saveData.track.id}`);
   } catch (err) { out.textContent = `Error: ${err.message}`; }
   finally { btn.disabled = false; btn.textContent = "Upload & Publish Track"; }
@@ -2111,5 +2206,6 @@ document.getElementById("verifyBtn").onclick = () => {
 
 initPiSdk();
 syncLanguageSelects();
+syncMoodSelects();
 syncFounderUI(); syncPlayerUI(); renderAnalyticsStrip();
 loadTracks().then(() => { sendHeartbeat(); refreshRealtimeAnalytics(); });
