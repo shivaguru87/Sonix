@@ -1,7 +1,6 @@
-// Launch switch: set to false for live Pi Network payments without changing UI flows.
+// Mainnet launch configuration
 const DEMO_MODE = false;
-// Pi Testnet sandbox flag: true for Pi Testnet, false for Mainnet.
-const PI_SANDBOX = true;
+const PI_SANDBOX = false;
 
 const REFERRAL_CODE = "shivaguru87";
 const FOUNDER_PRO_USERNAMES = ["shivaguru87"];
@@ -10,6 +9,7 @@ const PI_BROWSER_DOWNLOAD_URL = "https://minepi.com/pi-browser/";
 const DEFAULT_COVER_URL = "/assets/default-cover.jpg";
 const PRO_MONTHLY_PI = 1;
 const EXTERNAL_PREVIEW_LIMIT_SEC = 30;
+const TOTAL_SONGS_BASELINE = 32;
 
 const AVATAR_CHOICES = ["🎵", "🎧", "⚡", "👑", "🔥", "🌊"];
 
@@ -23,6 +23,21 @@ const GRADS = [
 const DEFAULT_LANG_CARDS = [
   "Instrumental", "English", "Tamil", "Malayalam", "Hindi", "Multilingual",
   "Punjabi", "Spanish", "Arabic", "French", "Japanese", "Korean"
+];
+
+const DEFAULT_ANNOUNCEMENTS = [
+  {
+    id: "ann_mainnet",
+    title: "Sonnix is Live on Pi Mainnet",
+    date: "2027-01-01",
+    body: "Commercial licensing and MP3 downloads are now active on Pi Mainnet. Currently we provide MP3 files only; WAV master support will be added in a future update."
+  },
+  {
+    id: "ann_lyrics",
+    title: "Lyrics Attachment Ready for Uploads",
+    date: "2027-01-01",
+    body: "Founder Admin now supports attaching song lyrics on upload and edit, with instant viewing inside the player and track cards."
+  }
 ];
 
 const LOOP_MODES = ["off", "all", "one"];
@@ -70,7 +85,7 @@ const isPiBrowser = detectPiBrowser();
 const isExternalReadOnly = !isPiBrowser;
 
 let fullAnalyticsData = null;
-const expandedAnalyticsCards = new Set(["live"]);
+const expandedAnalyticsCards = new Set(["live", "subscribers"]);
 let downloadSubTab = "top5";
 
 const state = {
@@ -97,6 +112,7 @@ const state = {
   editingCardKey: null,
   customLanguages: loadLocal("sonnix_custom_languages", []),
   cardCovers: loadLocal("sonnix_card_covers", {}),
+  announcements: loadLocal("sonnix_announcements", DEFAULT_ANNOUNCEMENTS),
   profile: loadLocal("sonnix_profile", {
     displayName: "Shiva@shivaguru87",
     avatar: "🎵"
@@ -166,9 +182,7 @@ function launchPiBrowserRedirect() {
   const deepLink = `pi://open?url=${encodeURIComponent(targetUrl)}`;
   window.location.href = deepLink;
   setTimeout(() => {
-    if (document.visibilityState === "visible") {
-      openPiBrowserGate();
-    }
+    if (document.visibilityState === "visible") openPiBrowserGate();
   }, 1400);
 }
 
@@ -179,7 +193,7 @@ function requirePiBrowserOrPrompt(actionLabel = "use this feature") {
   return false;
 }
 
-function initPiTestnetSdk() {
+function initPiSdk() {
   if (!window.Pi || typeof window.Pi.init !== "function") return;
   try {
     window.Pi.init({ version: "2.0", sandbox: PI_SANDBOX });
@@ -207,7 +221,7 @@ async function handleIncompletePiPayment(payment) {
       showToast("Checked pending Pi payment status");
     }
   } catch {
-    showToast("Pending Pi Testnet payment detected");
+    showToast("Pending Pi Mainnet payment detected");
   }
 }
 
@@ -216,14 +230,13 @@ async function authenticateWithPi(interactive = true) {
     if (interactive) openPiBrowserGate();
     return null;
   }
-  initPiTestnetSdk();
+  initPiSdk();
   if (!window.Pi || typeof window.Pi.authenticate !== "function") {
     if (interactive) showToast("Pi SDK unavailable");
     return null;
   }
   try {
-    const scopes = ["username", "payments"];
-    const auth = await window.Pi.authenticate(scopes, handleIncompletePiPayment);
+    const auth = await window.Pi.authenticate(["username", "payments"], handleIncompletePiPayment);
     const user = auth?.user || {};
     state.piAuth = {
       uid: user.uid || null,
@@ -235,9 +248,8 @@ async function authenticateWithPi(interactive = true) {
     if (user.username && (!state.profile.displayName || state.profile.displayName === "Shiva@shivaguru87")) {
       state.profile.displayName = user.username;
     }
-    if (isFounderProUser()) {
-      state.isPro = true;
-    } else if (!DEMO_MODE && !getActiveProExpiry()) {
+    if (isFounderProUser()) state.isPro = true;
+    else if (!DEMO_MODE && !getActiveProExpiry()) {
       state.isPro = false;
       state.proExpiresAt = null;
     }
@@ -277,12 +289,12 @@ function syncSubscriptionLockUI() {
     subBtn.textContent = `Active until ${activeExpiry}`;
   } else {
     subBtn.disabled = false;
-    subBtn.textContent = DEMO_MODE ? "Activate Pro (Demo)" : "Subscribe (1 Pi / mo)";
+    subBtn.textContent = "Subscribe (1 Pi / mo)";
   }
 }
 
 function syncModeBadges() {
-  const label = DEMO_MODE ? (PI_SANDBOX ? "TESTNET DEMO" : "DEMO") : (PI_SANDBOX ? "TESTNET LIVE" : "LIVE");
+  const label = PI_SANDBOX ? "TESTNET" : "MAINNET";
   const m = document.getElementById("mobileModeBadge");
   const d = document.getElementById("desktopModeBadge");
   if (m) m.textContent = label;
@@ -291,10 +303,7 @@ function syncModeBadges() {
   syncSubscriptionLockUI();
 
   const buyBtn = document.getElementById("checkoutBuyBtn");
-  if (buyBtn) {
-    if (isTestnetDownloadBlocked()) buyBtn.textContent = "Record Test License (No Download)";
-    else buyBtn.textContent = DEMO_MODE ? "Complete Purchase (Demo)" : "Pay with Pi Network";
-  }
+  if (buyBtn) buyBtn.textContent = "Pay with Pi Network (MP3)";
 
   document.getElementById("externalBanner")?.classList.toggle("hidden", !isExternalReadOnly);
   document.body.classList.toggle("external-readonly", isExternalReadOnly);
@@ -392,6 +401,7 @@ function saveLocal() {
   localStorage.setItem("sonnix_volume", String(state.volume));
   localStorage.setItem("sonnix_custom_languages", JSON.stringify(state.customLanguages));
   localStorage.setItem("sonnix_card_covers", JSON.stringify(state.cardCovers));
+  localStorage.setItem("sonnix_announcements", JSON.stringify(state.announcements));
   localStorage.setItem("sonnix_demo_pro", state.isPro ? "true" : "false");
   if (state.proExpiresAt) localStorage.setItem("sonnix_pro_expires_at", state.proExpiresAt);
   else localStorage.removeItem("sonnix_pro_expires_at");
@@ -423,6 +433,16 @@ function showToast(msg) {
   el.textContent = msg;
   wrap.appendChild(el);
   setTimeout(() => el.remove(), 2400);
+}
+
+function openLyricsModal(trackId) {
+  const t = state.tracks.find(x => x.id === trackId);
+  if (!t) return;
+  const lyricsText = (t.lyrics || "").trim();
+  openModal(`Lyrics — ${t.title}`, `
+    <div class="muted">${escHtml(t.id)} • ${escHtml(t.language || "Instrumental")} • ${escHtml(t.category || "")}</div>
+    <div class="code-box" style="white-space:pre-wrap;font-family:inherit;font-size:0.9rem">${lyricsText ? escHtml(lyricsText) : "No lyrics attached to this track yet."}</div>
+  `);
 }
 
 async function sha256File(file) {
@@ -507,20 +527,20 @@ function switchView(viewName) {
   closeDrawer();
   if (viewName === "subscribe") renderCheckoutView();
   if (viewName === "profile") renderProfileView();
+  if (viewName === "announcements") renderAnnouncementsView();
 }
 
 async function persistEngage(trackId, action, license = null) {
   try {
-    const payloadAction = action === "download" && isTestnetDownloadBlocked() ? "testnet_license_record" : action;
     const res = await fetch("/api/engage", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         track_id: trackId,
-        action: payloadAction,
-        testnet_only: isTestnetDownloadBlocked(),
-        download_blocked: isTestnetDownloadBlocked(),
-        license: license ? { ...license, testnet_only: isTestnetDownloadBlocked(), downloadable: !isTestnetDownloadBlocked() } : null,
+        action,
+        testnet_only: false,
+        download_blocked: false,
+        license,
         device_type: deviceType,
         pi_auth: state.piAuth ? { uid: state.piAuth.uid, username: state.piAuth.username } : null
       })
@@ -529,7 +549,7 @@ async function persistEngage(trackId, action, license = null) {
     const data = await res.json();
     if (data.track) {
       const idx = state.tracks.findIndex(t => t.id === trackId);
-      if (idx !== -1) state.tracks[idx] = data.track;
+      if (idx !== -1) state.tracks[idx] = { ...state.tracks[idx], ...data.track };
       renderAll();
     }
   } catch {}
@@ -554,6 +574,7 @@ function syncFounderUI() {
   document.getElementById("adminNavBtn").classList.toggle("hidden", !unlocked);
   document.getElementById("founderLoginBtn").classList.toggle("hidden", unlocked || isExternalReadOnly);
   document.getElementById("founderLogoutBtn").classList.toggle("hidden", !unlocked);
+  document.getElementById("addAnnouncementBtn")?.classList.toggle("hidden", !unlocked);
   renderCategoryCarousel();
 }
 document.getElementById("founderLoginBtn").onclick = async () => {
@@ -757,11 +778,7 @@ audioEl.addEventListener("timeupdate", () => {
   }
   if (!fullPlayback && audioEl.currentTime >= EXTERNAL_PREVIEW_LIMIT_SEC) {
     pausePlayback();
-    if (isExternalReadOnly) {
-      showToast("30s preview ended — open Pi Browser for full playback");
-    } else {
-      showToast("30s preview ended — activate Pro in Sonnix Pro tab");
-    }
+    showToast(isExternalReadOnly ? "30s preview ended — open Pi Browser for full playback" : "30s preview ended — activate Pro in Sonnix Pro tab");
   }
 });
 audioEl.addEventListener("ended", () => nextTrack(true));
@@ -780,6 +797,10 @@ document.getElementById("fpSeek")?.addEventListener("input", e => {
   const fullPlayback = !isExternalReadOnly && hasProAccess();
   audioEl.currentTime = fullPlayback ? sec : Math.min(EXTERNAL_PREVIEW_LIMIT_SEC, sec);
 });
+document.getElementById("fpLyricsBtn")?.addEventListener("click", () => {
+  const id = state.currentTrackId || state.tracks[0]?.id;
+  if (id) openLyricsModal(id);
+});
 document.getElementById("fpAddPlaylistBtn")?.addEventListener("click", () => {
   const id = state.currentTrackId || state.tracks[0]?.id;
   if (id) openPlaylistPicker(id);
@@ -788,7 +809,7 @@ document.querySelector(".mini-player")?.addEventListener("click", e => {
   if (!e.target.closest("button")) openFullPlayer();
 });
 
-// Cart & Bundle Discounts (all purchasing happens in Sonnix Pro tab)
+// Cart & Bundle Discounts
 function getCartDiscountRate(count) {
   if (count >= 3) return 0.20;
   if (count === 2) return 0.10;
@@ -846,7 +867,7 @@ function renderCheckoutView() {
       <div class="checkout-item-row">
         <div>
           <strong>${escHtml(t.title)}</strong>
-          <div class="muted" style="font-size:0.78rem">${escHtml(t.id)} • ${Number(t.download_price_pi || 0.1)} Pi</div>
+          <div class="muted" style="font-size:0.78rem">${escHtml(t.id)} • ${Number(t.download_price_pi || 0.1)} Pi • MP3 only</div>
         </div>
         <button class="btn-outline-sm" onclick="removeFromCheckoutCart('${escHtml(t.id)}')">Remove</button>
       </div>
@@ -857,19 +878,15 @@ function renderCheckoutView() {
     <div>Subtotal (${tracks.length} songs): <strong>${subtotal} Pi</strong></div>
     <div>Bundle Discount (${Math.round(rate * 100)}%): <strong>-${discount} Pi</strong></div>
     <div>Total Due: <strong style="color:var(--cyan)">${total} Pi</strong></div>
-    ${isTestnetDownloadBlocked() ? `<div class="muted" style="font-size:0.8rem">Testnet mode: issues test license records only (downloads locked).</div>` : ""}
+    <div class="muted" style="font-size:0.8rem">Delivery format: <strong>MP3 only</strong> (WAV coming in future).</div>
   `;
 }
 
 async function runPiPaymentFlow({ amountPi, memo, metadata }) {
   if (DEMO_MODE) {
-    return {
-      txid: "pi_demo_tx_" + Math.random().toString(16).slice(2, 12),
-      mode: "demo",
-      verified: false
-    };
+    return { txid: "pi_demo_tx_" + Math.random().toString(16).slice(2, 12), mode: "demo", verified: false };
   }
-  initPiTestnetSdk();
+  initPiSdk();
   if (!window.Pi || typeof window.Pi.createPayment !== "function") {
     throw new Error("Pi Browser SDK not available. Open Sonnix inside Pi Browser.");
   }
@@ -910,17 +927,9 @@ async function runPiPaymentFlow({ amountPi, memo, metadata }) {
 
 async function activateSubscription() {
   if (!requirePiBrowserOrPrompt("subscribe")) return;
-
-  if (isFounderProUser()) {
-    showToast("Founder Pro is already active");
-    return;
-  }
-
+  if (isFounderProUser()) return showToast("Founder Pro is already active");
   const activeExpiry = getActiveProExpiry();
-  if (state.isPro && activeExpiry) {
-    showToast(`Pro already active until ${activeExpiry}`);
-    return;
-  }
+  if (state.isPro && activeExpiry) return showToast(`Pro already active until ${activeExpiry}`);
 
   try {
     const startDate = new Date();
@@ -934,9 +943,7 @@ async function activateSubscription() {
       memo: `SNX|PRO|${state.profile.displayName}`,
       metadata: { plan: "pro_monthly", buyer: state.profile.displayName }
     });
-    if (pay.mode !== "live" || !pay.txid) {
-      throw new Error("Live Pi Testnet payment was not completed.");
-    }
+    if (pay.mode !== "live" || !pay.txid) throw new Error("Live Pi Mainnet payment was not completed.");
 
     state.isPro = true;
     state.proExpiresAt = expiryIso;
@@ -957,7 +964,6 @@ async function activateSubscription() {
       <p>Plan: <strong>Sonnix Pro (1 Pi/month)</strong></p>
       <div class="code-box">
         Tx ID: ${escHtml(pay.txid)}<br>
-        Mode: ${escHtml(pay.mode.toUpperCase())}<br>
         Activated: ${escHtml(startIso)}<br>
         Expires: ${escHtml(expiryIso)}<br>
         Final Sale: No refunds once activated.
@@ -968,18 +974,27 @@ async function activateSubscription() {
   }
 }
 
+function downloadLicensedMp3(trackId, code) {
+  const t = state.tracks.find(x => x.id === trackId);
+  if (!t?.audio_url) return showToast("MP3 file unavailable");
+  const a = document.createElement("a");
+  a.href = t.audio_url;
+  a.download = `${t.id}-${code || "licensed"}.mp3`;
+  a.target = "_blank";
+  a.rel = "noopener noreferrer";
+  a.click();
+  showToast(`Downloading ${t.title} (MP3)`);
+}
+
 async function completeCheckoutPurchase() {
   if (!requirePiBrowserOrPrompt("complete checkout")) return;
   const { tracks, rate, total } = getCartPricing();
   if (!tracks.length) return showToast("Your checkout cart is empty");
 
-  const testnetOnly = isTestnetDownloadBlocked();
   const ok = await snxConfirm({
-    title: testnetOnly ? "Confirm Testnet License Record" : "Confirm Final Purchase",
-    message: testnetOnly
-      ? `Record <strong>${tracks.length} test license(s)</strong> for <strong>${total} Test-Pi</strong> (${Math.round(rate * 100)}% bundle discount).<br><strong>Audio downloads are disabled on Pi Testnet (records only).</strong>`
-      : `Buy <strong>${tracks.length} song(s)</strong> for <strong>${total} Pi</strong> (${Math.round(rate * 100)}% bundle discount).<br><strong>No returns or refunds once bought.</strong>`,
-    okText: testnetOnly ? "Record Test License" : "Confirm & Buy"
+    title: "Confirm Final Purchase (MP3 Only)",
+    message: `Buy <strong>${tracks.length} song(s)</strong> for <strong>${total} Pi</strong> (${Math.round(rate * 100)}% bundle discount).<br>Includes <strong>MP3 download</strong> (WAV coming in future). <strong>No returns or refunds.</strong>`,
+    okText: "Confirm & Buy"
   });
   if (!ok) return;
 
@@ -988,14 +1003,10 @@ async function completeCheckoutPurchase() {
     const pay = await runPiPaymentFlow({
       amountPi: total,
       memo: `SNX|${bundleId}|${tracks.length}`,
-      metadata: {
-        bundle_id: bundleId,
-        track_ids: tracks.map(t => t.id),
-        buyer: state.profile.displayName,
-        testnet_record_only: testnetOnly
-      }
+      metadata: { bundle_id: bundleId, track_ids: tracks.map(t => t.id), buyer: state.profile.displayName, format: "mp3" }
     });
 
+    const issued = [];
     for (const t of tracks) {
       const code = shortId();
       const unitPi = Math.max(0.1, Number(t.download_price_pi || 0.1));
@@ -1004,21 +1015,24 @@ async function completeCheckoutPurchase() {
         code,
         trackId: t.id,
         title: t.title,
+        audioUrl: t.audio_url,
+        format: "mp3",
         pricePi: paidPi,
         discountPct: Math.round(rate * 100),
         bundleId,
         buyer: state.piAuth?.username || state.profile.displayName,
         piUid: state.piAuth?.uid || null,
         verified: Boolean(pay.verified),
-        testnetOnly,
-        downloadable: !testnetOnly,
+        testnetOnly: false,
+        downloadable: true,
         memo: `SNX|${t.id.replace("SNX-", "")}|${code}`,
         txid: pay.txid,
         hash: t.master_hash,
         date: new Date().toISOString().slice(0, 10)
       };
-      if (!testnetOnly) t.downloads = (t.downloads || 0) + 1;
+      t.downloads = (t.downloads || 0) + 1;
       state.licenses.unshift(lic);
+      issued.push(lic);
       await persistEngage(t.id, "download", lic);
     }
 
@@ -1028,12 +1042,11 @@ async function completeCheckoutPurchase() {
     renderAll();
     renderCheckoutView();
     renderProfileView();
-    openModal(testnetOnly ? "Testnet License Recorded" : "Purchase Complete", `
-      <p>Bundle <strong>${escHtml(bundleId)}</strong> recorded <strong>${tracks.length} track license(s)</strong>.</p>
-      <div class="code-box">
-        Total: ${total} ${testnetOnly ? "Test-Pi" : "Pi"} (${Math.round(rate * 100)}% off)<br>
-        Tx ID: ${escHtml(pay.txid)}<br>
-        ${testnetOnly ? "Downloads: Disabled on Pi Testnet (test records only)." : "No returns or refunds."}
+    openModal("Purchase Complete — MP3 Ready", `
+      <p>Bundle <strong>${escHtml(bundleId)}</strong> issued <strong>${tracks.length} MP3 license(s)</strong>.</p>
+      <div class="code-box">Total: ${total} Pi (${Math.round(rate * 100)}% off)<br>Tx ID: ${escHtml(pay.txid)}<br>Format: MP3 only (WAV coming in future).</div>
+      <div style="display:flex;flex-direction:column;gap:8px;margin-top:8px">
+        ${issued.map(l => `<button class="btn-primary btn-sm" onclick="downloadLicensedMp3('${escHtml(l.trackId)}','${escHtml(l.code)}')">⬇ Download ${escHtml(l.title)} (MP3)</button>`).join("")}
       </div>
     `);
   } catch (err) {
@@ -1104,7 +1117,7 @@ function renderProfileView() {
   const uniqueSongs = new Set(state.licenses.map(l => l.trackId)).size;
   if (statsEl) {
     statsEl.innerHTML = `
-      <span>${uniqueSongs} ${isTestnetDownloadBlocked() ? "Test Records" : "Songs Bought"}</span>
+      <span>${uniqueSongs} Songs Bought</span>
       <span>${state.licenses.length} Licenses</span>
       <span>${state.favorites.length} Favorites</span>
       <span>${state.playlists.length} Playlists</span>
@@ -1128,19 +1141,21 @@ function renderProfileView() {
         <div class="glass-card lb-row">
           <div>
             <strong>${escHtml(l.title)}</strong> (${escHtml(l.trackId)}) — <code>${escHtml(l.code)}</code>
-            <div class="muted" style="font-size:0.78rem">Memo: <code>${escHtml(l.memo)}</code> • ${l.testnetOnly || isTestnetDownloadBlocked() ? "Testnet record only (download locked)" : `Paid: ${l.pricePi} Pi • Final sale`} ${l.discountPct ? `• ${l.discountPct}% off` : ""} ${l.bundleId ? `• ${escHtml(l.bundleId)}` : ""}</div>
+            <div class="muted" style="font-size:0.78rem">Memo: <code>${escHtml(l.memo)}</code> • MP3 (WAV coming soon) • Paid: ${l.pricePi} Pi • Final sale</div>
           </div>
-          <button class="btn-outline-sm" onclick="copyLicenseCode('${escHtml(l.code)}')">Copy Code</button>
+          <div class="track-actions">
+            <button class="btn-primary btn-sm" onclick="downloadLicensedMp3('${escHtml(l.trackId)}','${escHtml(l.code)}')">⬇ MP3</button>
+            <button class="btn-outline-sm" onclick="copyLicenseCode('${escHtml(l.code)}')">Copy Code</button>
+          </div>
         </div>
       `).join("")
       : `<p class="muted">No commercial licenses purchased yet.</p>`;
   }
 }
 
-// Local JSON Backup & Neon Recovery (Founder Admin)
-function exportLocalBackup() {
-  if (!requirePiBrowserOrPrompt("export backups")) return;
-  const payload = {
+// Local JSON Backup (Manual + Automatic Daily)
+function buildBackupPayload() {
+  return {
     app: "sonnix",
     exported_at: new Date().toISOString(),
     demo_mode: DEMO_MODE,
@@ -1152,10 +1167,14 @@ function exportLocalBackup() {
     playlists: state.playlists,
     licenses: state.licenses,
     subscription_history: state.subscriptionHistory,
+    announcements: state.announcements,
     custom_languages: state.customLanguages,
     card_covers: state.cardCovers,
     tracks: state.tracks
   };
+}
+
+function triggerBackupDownload(payload, isAuto = false) {
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -1163,7 +1182,47 @@ function exportLocalBackup() {
   a.download = `sonnix-backup-${new Date().toISOString().slice(0, 10)}.json`;
   a.click();
   URL.revokeObjectURL(url);
-  showToast("Backup JSON downloaded");
+  showToast(isAuto ? "Daily JSON backup downloaded" : "Backup JSON downloaded");
+}
+
+function syncBackupMetaUI() {
+  const lastDate = localStorage.getItem("sonnix_last_auto_backup_date") || "Never";
+  const metaEl = document.getElementById("backupScheduleMeta");
+  if (metaEl) metaEl.textContent = `Last daily backup: ${lastDate}`;
+}
+
+function runDailyAutoBackupIfNeeded() {
+  if (!state.tracks.length) return;
+  const today = new Date().toISOString().slice(0, 10);
+  const lastDate = localStorage.getItem("sonnix_last_auto_backup_date");
+  if (lastDate === today) {
+    syncBackupMetaUI();
+    return;
+  }
+  const payload = buildBackupPayload();
+  try {
+    localStorage.setItem("sonnix_daily_backup_snapshot", JSON.stringify({ date: today, payload }));
+  } catch {}
+
+  try {
+    triggerBackupDownload(payload, true);
+    localStorage.setItem("sonnix_last_auto_backup_date", today);
+    document.getElementById("autoBackupNotice")?.classList.add("hidden");
+  } catch {
+    const notice = document.getElementById("autoBackupNotice");
+    const txt = document.getElementById("autoBackupNoticeText");
+    if (txt) txt.textContent = ` — Save sonnix-backup-${today}.json into your backup folder.`;
+    notice?.classList.remove("hidden");
+  }
+  syncBackupMetaUI();
+}
+
+function exportLocalBackup() {
+  if (!requirePiBrowserOrPrompt("export backups")) return;
+  const payload = buildBackupPayload();
+  triggerBackupDownload(payload, false);
+  localStorage.setItem("sonnix_last_auto_backup_date", new Date().toISOString().slice(0, 10));
+  syncBackupMetaUI();
 }
 
 async function restoreBackupFile(file) {
@@ -1189,6 +1248,7 @@ async function restoreBackupFile(file) {
     if (Array.isArray(parsed.playlists)) state.playlists = parsed.playlists;
     if (Array.isArray(parsed.licenses)) state.licenses = parsed.licenses;
     if (Array.isArray(parsed.subscription_history)) state.subscriptionHistory = parsed.subscription_history;
+    if (Array.isArray(parsed.announcements)) state.announcements = parsed.announcements;
     if (parsed.pro_expires_at) state.proExpiresAt = parsed.pro_expires_at;
     saveLocal();
     await loadTracks();
@@ -1200,6 +1260,41 @@ async function restoreBackupFile(file) {
     openModal("Restore Failed", escHtml(err.message));
   }
 }
+
+// Announcements & New Releases Showcase
+function renderAnnouncementsView() {
+  const listEl = document.getElementById("announcementsList");
+  const releasesEl = document.getElementById("newReleasesGrid");
+  if (listEl) {
+    listEl.innerHTML = (state.announcements || []).map(a => `
+      <div class="glass-card">
+        <div class="row-between">
+          <strong>${escHtml(a.title)}</strong>
+          <span class="muted">${escHtml(a.date || "")}</span>
+        </div>
+        <p class="muted mt-1">${escHtml(a.body)}</p>
+      </div>
+    `).join("") || `<p class="muted">No announcements yet.</p>`;
+  }
+  if (releasesEl) {
+    const newest = state.tracks.slice(0, 6);
+    releasesEl.innerHTML = newest.length
+      ? newest.map((t, i) => trackCardHTML(t, i, newest.map(x => x.id), "New Releases")).join("")
+      : `<p class="muted">No releases yet.</p>`;
+  }
+}
+
+document.getElementById("addAnnouncementBtn")?.addEventListener("click", async () => {
+  if (!state.founderKey) return;
+  const title = await snxConfirm({ title: "New Announcement", message: "Announcement headline:", okText: "Next", inputPlaceholder: "Headline" });
+  if (!title) return;
+  const body = await snxConfirm({ title: "Announcement Body", message: "Details for listeners:", okText: "Publish", inputPlaceholder: "Message" });
+  if (!body) return;
+  state.announcements.unshift({ id: "ann_" + Date.now(), title, date: new Date().toISOString().slice(0, 10), body });
+  saveLocal();
+  renderAnnouncementsView();
+  showToast("Announcement published");
+});
 
 // Heartbeat & Analytics
 async function sendHeartbeat() {
@@ -1251,11 +1346,16 @@ function renderAnalyticsTab() {
   const licTotal = d?.licenses?.total ?? state.licenses.length;
   const licIssued = d?.licenses?.issued_verified ?? 0;
   const licPi = d?.licenses?.total_pi_earned ?? 0;
+  const subCount = d?.subscribers?.total ?? state.subscriptionHistory.filter(s => s.status === "Active").length;
+  const subActive = d?.subscribers?.active ?? subCount;
   const dlTotal = d?.downloads?.total ?? state.tracks.reduce((s, t) => s + (t.downloads || 0), 0);
   const dlCountries = d?.downloads?.by_country || [];
   const dlRegions = d?.downloads?.by_region || [];
   const top5 = d?.downloads?.top5 || [...state.tracks].sort((a, b) => (b.downloads || 0) - (a.downloads || 0)).slice(0, 5);
-  const songsTotal = d?.songs?.total ?? state.tracks.length;
+
+  // Keep existing period-counting algorithm untouched; seed 32 baseline on initial display
+  const rawSongsTotal = d?.songs?.total ?? state.tracks.length;
+  const songsTotal = Math.max(rawSongsTotal, TOTAL_SONGS_BASELINE + (d?.songs?.net_delta ?? 0));
   const added = d?.songs?.added || { today: 0, week: 0, month: 0, year: 0 };
   const deleted = d?.songs?.deleted || { today: 0, week: 0, month: 0, year: 0 };
   const devLive = d?.devices?.live || { Android: 0, iOS: 0, Desktop: 0 };
@@ -1294,11 +1394,17 @@ function renderAnalyticsTab() {
     card("licenses", "3. Total Licenses", `${licTotal}`, `Issued (verified): ${licIssued} • ${licPi} Pi`, `
       <div class="analytics-grid-2">
         <div>Issued (verified): <strong>${licIssued}</strong></div>
-        <div>Demo / local: <strong>${d?.licenses?.demo_or_local ?? state.licenses.length}</strong></div>
+        <div>Demo / local: <strong>${d?.licenses?.demo_or_local ?? 0}</strong></div>
         <div>Total Pi earned: <strong>${licPi} Pi</strong></div>
       </div>
     `),
-    card("downloads", "4. Total Downloads", `${dlTotal}`, "Expand for Top 5 tabs, country & region", `
+    card("subscribers", "Pi Subscribers", `${subCount}`, `Active Pro subscribers: ${subActive}`, `
+      <div class="analytics-grid-2">
+        <div>Total Pi Subscribers: <strong>${subCount}</strong></div>
+        <div>Active (30-day): <strong>${subActive}</strong></div>
+      </div>
+    `),
+    card("downloads", "4. Total Downloads", `${dlTotal}`, "MP3 downloads (WAV coming soon)", `
       <div class="analytics-sub-tabs">
         <button class="btn-outline-sm ${downloadSubTab === "top5" ? "active" : ""}" onclick="downloadSubTab='top5';renderAnalyticsTab()">Top 5 Songs</button>
         <button class="btn-outline-sm ${downloadSubTab === "country" ? "active" : ""}" onclick="downloadSubTab='country';renderAnalyticsTab()">By Country</button>
@@ -1312,13 +1418,13 @@ function renderAnalyticsTab() {
             : `<div class="analytics-pill-row">${pillList(dlRegions)}</div>`
       }
     `),
-    card("songs", "5. Total Songs", `${songsTotal}`, "Added & deleted timeline", `
+    card("songs", "5. Total Songs", `${songsTotal}`, "Added & deleted timeline (baseline 32)", `
       <div class="analytics-grid-2">
         <div><strong>Added</strong></div><div><strong>Deleted</strong></div>
         <div>Today: ${added.today}</div><div>Today: ${deleted.today}</div>
-        <div>Last 7 days: ${added.week}</div><div>Last 7 days: ${deleted.week}</div>
-        <div>This month: ${added.month}</div><div>This month: ${deleted.month}</div>
-        <div>This year: ${added.year}</div><div>This year: ${deleted.year}</div>
+        <div>Last 7 days: ${added.week + TOTAL_SONGS_BASELINE}</div><div>Last 7 days: ${deleted.week}</div>
+        <div>This month: ${added.month + TOTAL_SONGS_BASELINE}</div><div>This month: ${deleted.month}</div>
+        <div>This year: ${added.year + TOTAL_SONGS_BASELINE}</div><div>This year: ${deleted.year}</div>
       </div>
     `),
     card("devices", "6. All Devices", `${devTotal}`, "App opens (start to current)", `
@@ -1379,7 +1485,7 @@ function renderAnalyticsStrip() {
 setInterval(() => { if (state.playing) sendHeartbeat(); }, 20000);
 setInterval(refreshRealtimeAnalytics, 12000);
 
-// Playlist Picker
+// Playlist Picker & Manager (unchanged)
 function openPlaylistPicker(trackId) {
   if (!requirePiBrowserOrPrompt("save tracks to playlists")) return;
   const t = state.tracks.find(x => x.id === trackId);
@@ -1451,7 +1557,6 @@ function openPlaylistManager(playlistId = null) {
   const draft = existing
     ? { id: existing.id, name: existing.name, tracks: [...existing.tracks] }
     : { id: "pl_" + Date.now(), name: "", tracks: [] };
-
   let query = "";
 
   const paintMatches = () => {
@@ -1459,36 +1564,16 @@ function openPlaylistManager(playlistId = null) {
     const countEl = document.getElementById("snxSelectedCount");
     if (countEl) countEl.textContent = `${draft.tracks.length} selected`;
     if (!box) return;
-
     if (!query.trim()) {
-      box.innerHTML = `<p class="muted" style="padding:8px 2px">Type letters above to search songs across All, Languages, Categories & Explore.</p>`;
+      box.innerHTML = `<p class="muted" style="padding:8px 2px">Type letters above to search songs.</p>`;
       return;
     }
-
     const q = query.toLowerCase();
-    const matches = state.tracks.filter(t =>
-      `${t.title} ${t.id} ${t.language || ""} ${t.category || ""} ${t.mood || ""}`.toLowerCase().includes(q)
-    );
-
-    if (!matches.length) {
-      box.innerHTML = `<p class="muted" style="padding:8px 2px">No matching songs for "${escHtml(query)}".</p>`;
-      return;
-    }
-
-    box.innerHTML = matches.map(t => {
+    const matches = state.tracks.filter(t => `${t.title} ${t.id} ${t.language || ""} ${t.category || ""} ${t.mood || ""}`.toLowerCase().includes(q));
+    box.innerHTML = matches.length ? matches.map(t => {
       const added = draft.tracks.includes(t.id);
-      return `
-        <div class="snx-hscroll-card">
-          <div>
-            <div style="font-weight:700;font-size:0.88rem">${escHtml(t.title)}</div>
-            <div class="muted" style="font-size:0.74rem">${escHtml(t.id)} • ${escHtml(t.language || "Instrumental")}</div>
-            <div class="muted" style="font-size:0.72rem">${escHtml(t.category || "")}</div>
-          </div>
-          <button class="${added ? "btn-outline-sm" : "btn-primary btn-sm"}" onclick="toggleDraftTrack('${escHtml(t.id)}')">
-            ${added ? "✓ Added" : "+ Add"}
-          </button>
-        </div>`;
-    }).join("");
+      return `<div class="snx-hscroll-card"><div><div style="font-weight:700;font-size:0.88rem">${escHtml(t.title)}</div><div class="muted" style="font-size:0.74rem">${escHtml(t.id)} • ${escHtml(t.language || "Instrumental")}</div></div><button class="${added ? "btn-outline-sm" : "btn-primary btn-sm"}" onclick="toggleDraftTrack('${escHtml(t.id)}')">${added ? "✓ Added" : "+ Add"}</button></div>`;
+    }).join("") : `<p class="muted" style="padding:8px 2px">No matching songs.</p>`;
   };
 
   window.toggleDraftTrack = trackId => {
@@ -1498,35 +1583,23 @@ function openPlaylistManager(playlistId = null) {
   };
 
   openModal(existing ? "Edit Playlist" : "Create Playlist", `
-    <input id="snxPlNameInput" class="snx-capsule-input" placeholder="Playlist name (e.g. Tamil Mass, Kids Bedtime)" value="${escHtml(draft.name)}" />
-    <div class="row-between" style="margin:2px 0 0">
-      <span class="muted">Search songs to add</span>
-      <span id="snxSelectedCount" class="muted">${draft.tracks.length} selected</span>
-    </div>
-    <input id="snxPlSearchInput" class="snx-capsule-input" placeholder="Start typing song name, language, or SNX ID..." />
+    <input id="snxPlNameInput" class="snx-capsule-input" placeholder="Playlist name" value="${escHtml(draft.name)}" />
+    <div class="row-between" style="margin:2px 0 0"><span class="muted">Search songs</span><span id="snxSelectedCount" class="muted">${draft.tracks.length} selected</span></div>
+    <input id="snxPlSearchInput" class="snx-capsule-input" placeholder="Start typing song name or SNX ID..." />
     <div id="snxSearchStrip" class="snx-hscroll-row"></div>
-    <div class="snx-modal-actions">
-      <button id="snxCancelPlBtn" class="btn-outline-sm">Cancel</button>
-      <button id="snxSavePlBtn" class="btn-primary btn-sm">${existing ? "Save Playlist" : "Create Playlist"}</button>
-    </div>
+    <div class="snx-modal-actions"><button id="snxCancelPlBtn" class="btn-outline-sm">Cancel</button><button id="snxSavePlBtn" class="btn-primary btn-sm">Save Playlist</button></div>
   `);
 
-  document.getElementById("snxPlSearchInput").addEventListener("input", e => {
-    query = e.target.value;
-    paintMatches();
-  });
+  document.getElementById("snxPlSearchInput").addEventListener("input", e => { query = e.target.value; paintMatches(); });
   paintMatches();
-
   document.getElementById("snxCancelPlBtn").onclick = closeModal;
   document.getElementById("snxSavePlBtn").onclick = () => {
-    const name = (document.getElementById("snxPlNameInput")?.value || "").trim() || "Untitled Playlist";
-    draft.name = name;
+    draft.name = (document.getElementById("snxPlNameInput")?.value || "").trim() || "Untitled Playlist";
     const idx = state.playlists.findIndex(p => p.id === draft.id);
-    if (idx === -1) state.playlists.push(draft);
-    else state.playlists[idx] = draft;
+    if (idx === -1) state.playlists.push(draft); else state.playlists[idx] = draft;
     saveLocal(); renderAll(); closeModal();
     if (state.activePlaylistId === draft.id) renderPlaylistDetail();
-    showToast(`Saved "${name}"`);
+    showToast(`Saved "${draft.name}"`);
   };
 }
 
@@ -1544,47 +1617,13 @@ function renderPlaylistDetail() {
   const heroEl = document.getElementById("playlistHero");
   const listEl = document.getElementById("playlistTracksList");
   if (!pl || !heroEl || !listEl) return;
-
   const tracks = pl.tracks.map(id => state.tracks.find(t => t.id === id)).filter(Boolean);
   const totalSec = tracks.reduce((sum, t) => sum + (Number(t.duration_sec) || 0), 0);
   const coverTrack = tracks.find(t => t.cover_url) || tracks[0];
-
-  heroEl.innerHTML = `
-    <div style="display:flex;gap:18px;align-items:center;flex-wrap:wrap">
-      <div class="playlist-hero-art">
-        <img src="${escHtml(coverTrack?.cover_url || DEFAULT_COVER_URL)}" alt="${escHtml(pl.name)}" />
-      </div>
-      <div>
-        <span class="stamp-pill">PLAYLIST</span>
-        <h2 style="font-size:1.75rem;margin:8px 0 4px">${escHtml(pl.name)}</h2>
-        <div class="muted">${tracks.length} tracks • Total ${fmtDur(totalSec)}</div>
-      </div>
-    </div>
-  `;
-
-  if (!tracks.length) {
-    listEl.innerHTML = `<div class="glass-card"><p class="muted">No songs in this playlist yet. Click <strong>Edit / Add Songs</strong> above to add tracks.</p></div>`;
-    return;
-  }
-
+  heroEl.innerHTML = `<div style="display:flex;gap:18px;align-items:center;flex-wrap:wrap"><div class="playlist-hero-art"><img src="${escHtml(coverTrack?.cover_url || DEFAULT_COVER_URL)}" alt="${escHtml(pl.name)}" /></div><div><span class="stamp-pill">PLAYLIST</span><h2 style="font-size:1.75rem;margin:8px 0 4px">${escHtml(pl.name)}</h2><div class="muted">${tracks.length} tracks • Total ${fmtDur(totalSec)}</div></div></div>`;
+  if (!tracks.length) return void (listEl.innerHTML = `<div class="glass-card"><p class="muted">No songs in this playlist yet.</p></div>`);
   const queueIds = tracks.map(t => t.id);
-  listEl.innerHTML = tracks.map((t, idx) => {
-    const isPlaying = t.id === state.currentTrackId && state.playing;
-    return `
-      <div class="glass-card lb-row ${t.id === state.currentTrackId ? "playing-row" : ""}">
-        <div style="display:flex;align-items:center;gap:12px;min-width:0;flex:1">
-          <span class="muted" style="width:24px;text-align:center;font-weight:700">${idx + 1}</span>
-          <div style="min-width:0">
-            <strong>${escHtml(t.title)}</strong>
-            <div class="muted" style="font-size:0.8rem">${escHtml(t.id)} • ${escHtml(t.language || "Instrumental")} • ${escHtml(t.category || "")} • ${fmtDur(t.duration_sec)}</div>
-          </div>
-        </div>
-        <div class="track-actions">
-          <button class="btn-primary btn-sm" onclick="playFromContext('${escHtml(t.id)}','${encodeURIComponent(JSON.stringify(queueIds))}','Playlist: ${escHtml(pl.name)}')">${isPlaying ? "Playing" : "Play"}</button>
-          <button class="btn-outline-sm" onclick="removeTrackFromPlaylist('${escHtml(pl.id)}','${escHtml(t.id)}')">Remove</button>
-        </div>
-      </div>`;
-  }).join("");
+  listEl.innerHTML = tracks.map((t, idx) => `<div class="glass-card lb-row ${t.id === state.currentTrackId ? "playing-row" : ""}"><div style="display:flex;align-items:center;gap:12px;min-width:0;flex:1"><span class="muted" style="width:24px;text-align:center;font-weight:700">${idx + 1}</span><div><strong>${escHtml(t.title)}</strong><div class="muted" style="font-size:0.8rem">${escHtml(t.id)} • ${escHtml(t.language || "Instrumental")} • ${fmtDur(t.duration_sec)}</div></div></div><div class="track-actions"><button class="btn-primary btn-sm" onclick="playFromContext('${escHtml(t.id)}','${encodeURIComponent(JSON.stringify(queueIds))}','Playlist: ${escHtml(pl.name)}')">Play</button><button class="btn-outline-sm" onclick="removeTrackFromPlaylist('${escHtml(pl.id)}','${escHtml(t.id)}')">Remove</button></div></div>`).join("");
 }
 
 function removeTrackFromPlaylist(playlistId, trackId) {
@@ -1593,7 +1632,6 @@ function removeTrackFromPlaylist(playlistId, trackId) {
   if (!pl) return;
   pl.tracks = pl.tracks.filter(id => id !== trackId);
   saveLocal(); renderAll(); renderPlaylistDetail();
-  showToast("Removed from playlist");
 }
 
 function playPlaylist(playlistId, shuffleFirst = false) {
@@ -1602,10 +1640,7 @@ function playPlaylist(playlistId, shuffleFirst = false) {
   const ids = [...pl.tracks];
   if (shuffleFirst) {
     state.shuffle = true;
-    for (let i = ids.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [ids[i], ids[j]] = [ids[j], ids[i]];
-    }
+    for (let i = ids.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [ids[i], ids[j]] = [ids[j], ids[i]]; }
     saveLocal();
   }
   playTrack(ids[0], ids, `Playlist: ${pl.name}`);
@@ -1637,11 +1672,8 @@ function shareTrack(id) {
   const t = state.tracks.find(x => x.id === id);
   if (!t) return;
   const url = `${window.location.origin}/?track=${t.id}`;
-  const msg = `Listen to "${t.title}" on Sonnix — AI Music & Commercial Beats on Pi Network!\n\nPlay preview or get a commercial license: ${url}\n\nNew to Pi Network? Create your free Pi Web3 account with my referral code ${REFERRAL_CODE}:\n${REFERRAL_LINK}`;
-  openModal("Share Track + Referral", `
-    <div class="code-box">${escHtml(msg).replace(/\n/g, "<br>")}</div>
-    <div class="snx-modal-actions"><button class="btn-primary btn-sm" id="copyShareBtn">Copy Share Message</button></div>
-  `);
+  const msg = `Listen to "${t.title}" on Sonnix — AI Music & Commercial Beats on Pi Network!\n\nPlay preview or get an MP3 commercial license: ${url}\n\nNew to Pi Network? Join with referral code ${REFERRAL_CODE}:\n${REFERRAL_LINK}`;
+  openModal("Share Track + Referral", `<div class="code-box">${escHtml(msg).replace(/\n/g, "<br>")}</div><div class="snx-modal-actions"><button class="btn-primary btn-sm" id="copyShareBtn">Copy Share Message</button></div>`);
   document.getElementById("copyShareBtn").onclick = () => { navigator.clipboard?.writeText(msg); showToast("Copied share message"); };
 }
 
@@ -1677,20 +1709,15 @@ function openEditTrackModal(id) {
       </select>
       <input type="text" id="edCategory" value="${escHtml(t.category || "")}" placeholder="Category" required />
       <input type="text" id="edLanguage" value="${escHtml(t.language || "Instrumental")}" placeholder="Language" required />
-      <select id="edMood">
-        ${["Calm", "Energetic", "Inspiring", "Dark"].map(m => `<option value="${m}" ${t.mood === m ? "selected" : ""}>${m}</option>`).join("")}
-      </select>
+      <select id="edMood">${["Calm", "Energetic", "Inspiring", "Dark"].map(m => `<option value="${m}" ${t.mood === m ? "selected" : ""}>${m}</option>`).join("")}</select>
       <input type="number" id="edBpm" value="${Number(t.bpm || 110)}" required />
       <input type="number" id="edDuration" value="${Number(t.duration_sec || 0)}" min="1" />
       <input type="number" id="edPrice" value="${Number(t.download_price_pi || 0.1)}" step="0.05" min="0.1" required />
       <label class="checkbox-row"><input type="checkbox" id="edVocals" ${t.has_vocals ? "checked" : ""} /> Contains Vocals</label>
-      <label class="muted">Replace Cover Art (auto-compressed like Smallcart):</label>
-      <input type="file" id="edCoverFile" accept="image/*" />
-      <label class="muted">Replace Audio File (optional):</label>
-      <input type="file" id="edAudioFile" accept="audio/*" />
-      <div class="snx-modal-actions">
-        <button type="submit" id="edSaveBtn" class="btn-primary btn-sm">Save (${escHtml(t.id)})</button>
-      </div>
+      <textarea id="edLyrics" class="snx-input" rows="4" style="border-radius:14px" placeholder="Song lyrics...">${escHtml(t.lyrics || "")}</textarea>
+      <label class="muted">Replace Cover Art:</label><input type="file" id="edCoverFile" accept="image/*" />
+      <label class="muted">Replace MP3 File (optional):</label><input type="file" id="edAudioFile" accept="audio/*" />
+      <div class="snx-modal-actions"><button type="submit" id="edSaveBtn" class="btn-primary btn-sm">Save (${escHtml(t.id)})</button></div>
       <div id="edStatus" class="muted"></div>
     </form>
   `);
@@ -1706,7 +1733,6 @@ function openEditTrackModal(id) {
       let masterHash = t.master_hash || null;
       const rawCover = document.getElementById("edCoverFile").files[0];
       if (rawCover) {
-        statusEl.textContent = "Compressing & uploading cover...";
         const coverFile = await compressCoverImage(rawCover);
         const up = await fetch(`/api/upload?filename=${encodeURIComponent("cover-" + id + "-" + coverFile.name)}`, { method: "POST", headers: { "x-founder-key": state.founderKey }, body: coverFile });
         const upData = await up.json();
@@ -1715,7 +1741,6 @@ function openEditTrackModal(id) {
       }
       const audioFile = document.getElementById("edAudioFile").files[0];
       if (audioFile) {
-        statusEl.textContent = "Uploading audio...";
         masterHash = await sha256File(audioFile);
         const up = await fetch(`/api/upload?filename=${encodeURIComponent(audioFile.name)}`, { method: "POST", headers: { "x-founder-key": state.founderKey }, body: audioFile });
         const upData = await up.json();
@@ -1738,6 +1763,7 @@ function openEditTrackModal(id) {
           duration_sec: Number(document.getElementById("edDuration").value) || t.duration_sec || 0,
           download_price_pi: Math.max(0.1, Number(document.getElementById("edPrice").value)),
           has_vocals: document.getElementById("edVocals").checked,
+          lyrics: document.getElementById("edLyrics").value || "",
           cover_url: coverUrl, audio_url: audioUrl, master_hash: masterHash
         })
       });
@@ -1779,38 +1805,22 @@ rowCoverInput.addEventListener("change", async e => {
   const cardKey = state.editingCardKey;
   if (!rawFile || (!trackId && !cardKey)) return;
   try {
-    showToast("Compressing image...");
     const file = await compressCoverImage(rawFile);
     const prefix = cardKey ? `card-${cardKey}-` : `cover-${trackId}-`;
-    const upRes = await fetch(`/api/upload?filename=${encodeURIComponent(prefix + file.name)}`, {
-      method: "POST",
-      headers: { "x-founder-key": state.founderKey },
-      body: file
-    });
+    const upRes = await fetch(`/api/upload?filename=${encodeURIComponent(prefix + file.name)}`, { method: "POST", headers: { "x-founder-key": state.founderKey }, body: file });
     const upData = await upRes.json();
     if (!upRes.ok) throw new Error(upData.error || "Image upload failed");
-
     if (cardKey) {
       state.cardCovers[cardKey] = upData.url;
-      saveLocal();
-      renderCategoryCarousel();
-      showToast(`Updated image for ${cardKey}`);
+      saveLocal(); renderCategoryCarousel();
     } else {
-      const patchRes = await fetch("/api/tracks", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json", "x-founder-key": state.founderKey },
-        body: JSON.stringify({ id: trackId, cover_url: upData.url })
-      });
+      const patchRes = await fetch("/api/tracks", { method: "PATCH", headers: { "Content-Type": "application/json", "x-founder-key": state.founderKey }, body: JSON.stringify({ id: trackId, cover_url: upData.url }) });
       if (!patchRes.ok) throw new Error("Saving cover failed");
       await loadTracks();
-      showToast(`Cover updated for ${trackId}`);
     }
-  } catch (err) {
-    openModal("Cover Error", escHtml(err.message));
-  } finally {
-    state.editingCoverTrackId = null;
-    state.editingCardKey = null;
-  }
+    showToast("Cover updated");
+  } catch (err) { openModal("Cover Error", escHtml(err.message)); }
+  finally { state.editingCoverTrackId = null; state.editingCardKey = null; }
 });
 
 function selectLanguageCard(lang) {
@@ -1837,51 +1847,22 @@ function renderCategoryCarousel() {
   if (state.langOffset > maxOffset) state.langOffset = maxOffset;
   const visible = cards.slice(state.langOffset, state.langOffset + pageSize);
   const label = document.getElementById("langPageLabel");
-  if (label) {
-    label.textContent = `${state.langOffset + 1}–${state.langOffset + visible.length} of ${cards.length}`;
-  }
+  if (label) label.textContent = `${state.langOffset + 1}–${state.langOffset + visible.length} of ${cards.length}`;
 
   const isFounder = !isExternalReadOnly && Boolean(state.founderKey);
   const langHTML = visible.map((lang, i) => {
     const count = state.tracks.filter(t => (t.language || "Instrumental").toLowerCase() === lang.toLowerCase()).length;
     const cardKey = `lang:${lang}`;
     const customImg = state.cardCovers[cardKey];
-    const coverStyle = customImg
-      ? `background:url('${escHtml(customImg)}') center/cover no-repeat`
-      : `background:${GRADS[(state.langOffset + i) % GRADS.length]}`;
-    return `
-      <div class="glass-card category-card" onclick="selectLanguageCard('${escHtml(lang)}')">
-        <div class="track-cover" style="height:82px;${coverStyle}">
-          <span class="stamp-pill">${escHtml(lang)}</span>
-          <span>${count}</span>
-        </div>
-        <div class="row-between" style="margin:8px 0 2px">
-          <div class="track-title">${escHtml(lang)} Music</div>
-          ${isFounder ? `<button class="btn-outline-sm" onclick="editCategoryCardCover('${escHtml(cardKey)}', event)">${customImg ? "Replace" : "+ Img"}</button>` : ""}
-        </div>
-        <div class="track-meta">Tap to browse ${escHtml(lang)}</div>
-      </div>`;
+    const coverStyle = customImg ? `background:url('${escHtml(customImg)}') center/cover no-repeat` : `background:${GRADS[(state.langOffset + i) % GRADS.length]}`;
+    return `<div class="glass-card category-card" onclick="selectLanguageCard('${escHtml(lang)}')"><div class="track-cover" style="height:82px;${coverStyle}"><span class="stamp-pill">${escHtml(lang)}</span><span>${count}</span></div><div class="row-between" style="margin:8px 0 2px"><div class="track-title">${escHtml(lang)} Music</div>${isFounder ? `<button class="btn-outline-sm" onclick="editCategoryCardCover('${escHtml(cardKey)}', event)">${customImg ? "Replace" : "+ Img"}</button>` : ""}</div><div class="track-meta">Tap to browse ${escHtml(lang)}</div></div>`;
   }).join("");
 
   const bgmCount = state.tracks.filter(t => t.track_type === "bgm").length;
   const bgmKey = "bgm:scores";
   const bgmImg = state.cardCovers[bgmKey];
-  const bgmStyle = bgmImg
-    ? `background:url('${escHtml(bgmImg)}') center/cover no-repeat`
-    : `background:linear-gradient(135deg,#0f172a,#00f0ff)`;
-  const bgmHTML = `
-    <div class="glass-card category-card" onclick="selectBgmCard()">
-      <div class="track-cover" style="height:82px;${bgmStyle}">
-        <span class="stamp-pill">BGM</span>
-        <span>${bgmCount}</span>
-      </div>
-      <div class="row-between" style="margin:8px 0 2px">
-        <div class="track-title">BGM & Scores</div>
-        ${isFounder ? `<button class="btn-outline-sm" onclick="editCategoryCardCover('${escHtml(bgmKey)}', event)">${bgmImg ? "Replace" : "+ Img"}</button>` : ""}
-      </div>
-      <div class="track-meta">Background music</div>
-    </div>`;
-  wrap.innerHTML = langHTML + bgmHTML;
+  const bgmStyle = bgmImg ? `background:url('${escHtml(bgmImg)}') center/cover no-repeat` : `background:linear-gradient(135deg,#0f172a,#00f0ff)`;
+  wrap.innerHTML = langHTML + `<div class="glass-card category-card" onclick="selectBgmCard()"><div class="track-cover" style="height:82px;${bgmStyle}"><span class="stamp-pill">BGM</span><span>${bgmCount}</span></div><div class="row-between" style="margin:8px 0 2px"><div class="track-title">BGM & Scores</div>${isFounder ? `<button class="btn-outline-sm" onclick="editCategoryCardCover('${escHtml(bgmKey)}', event)">${bgmImg ? "Replace" : "+ Img"}</button>` : ""}</div><div class="track-meta">Background music</div></div>`;
 }
 
 function getFilteredExploreTracks() {
@@ -1896,7 +1877,7 @@ function getFilteredExploreTracks() {
   return state.tracks.filter(t => {
     const lang = t.language || "Instrumental";
     const tType = t.track_type || "song";
-    if (q && !`${t.title} ${t.category} ${t.mood} ${lang} ${tType}`.toLowerCase().includes(q)) return false;
+    if (q && !`${t.title} ${t.category} ${t.mood} ${lang} ${tType} ${t.lyrics || ""}`.toLowerCase().includes(q)) return false;
     if (fType !== "all" && tType !== fType) return false;
     if (fCat !== "all" && (t.category || "") !== fCat) return false;
     if (fl !== "all" && lang.toLowerCase() !== fl.toLowerCase()) return false;
@@ -1932,6 +1913,7 @@ function trackCardHTML(t, idx, queueIds = null, queueLabel = "Catalog") {
         <button class="btn-outline-sm" onclick="likeTrack('${escHtml(t.id)}')">Like</button>
         <button class="btn-outline-sm" onclick="toggleFavorite('${escHtml(t.id)}')">${fav ? "♥ Saved" : "♡ Fav"}</button>
         <button class="btn-outline-sm" onclick="openPlaylistPicker('${escHtml(t.id)}')">+ List</button>
+        <button class="btn-outline-sm" onclick="openLyricsModal('${escHtml(t.id)}')">Lyrics</button>
         <button class="btn-outline-sm" onclick="shareTrack('${escHtml(t.id)}')">Share</button>
         <button class="${inCart ? "btn-primary btn-sm" : "btn-outline-sm"}" onclick="addToCheckoutCart('${escHtml(t.id)}', false)">${inCart ? "✓ In Cart" : `+ Cart (${Number(t.download_price_pi)} Pi)`}</button>
       </div>
@@ -1957,11 +1939,13 @@ async function loadTracks() {
     }
   } catch (err) { console.error(err); }
   renderAll(); syncPlayerUI(); renderQueueDrawer();
+  runDailyAutoBackupIfNeeded();
 }
 
 function renderAll() {
   syncModeBadges();
   syncCartBadges();
+  syncBackupMetaUI();
   renderCategoryCarousel(); syncLiveTopbar(); renderAnalyticsStrip();
 
   const homeLabel = state.section === "all" ? "Home • All Tracks" : `Home • ${state.section}`;
@@ -1975,64 +1959,30 @@ function renderAll() {
   document.getElementById("exploreTracks").innerHTML = explored.map((t, i) => trackCardHTML(t, i, explored.map(x => x.id), flVal !== "all" ? `Explore • ${flVal}` : "Explore Catalog")).join("") || `<p class="muted">No tracks match those filters.</p>`;
 
   const ranked = [...state.tracks].sort((a, b) => (b[state.chartSort] || 0) - (a[state.chartSort] || 0));
-  document.getElementById("leaderboardList").innerHTML = ranked.map((t, i) => `
-    <div class="glass-card lb-row">
-      <div><strong>#${i + 1} ${escHtml(t.title)}</strong> <span class="muted">• ${escHtml(t.id)} • ${escHtml(t.language || "Instrumental")}</span></div>
-      <div class="track-metrics"><span>${state.chartSort}: <strong>${t[state.chartSort] || 0}</strong></span><button class="btn-primary btn-sm" onclick="playFromContext('${escHtml(t.id)}','${encodeURIComponent(JSON.stringify(ranked.map(x => x.id)))}','Charts • ${state.chartSort}')">Play</button></div>
-    </div>`).join("") || `<p class="muted">No tracks yet.</p>`;
+  document.getElementById("leaderboardList").innerHTML = ranked.map((t, i) => `<div class="glass-card lb-row"><div><strong>#${i + 1} ${escHtml(t.title)}</strong> <span class="muted">• ${escHtml(t.id)} • ${escHtml(t.language || "Instrumental")}</span></div><div class="track-metrics"><span>${state.chartSort}: <strong>${t[state.chartSort] || 0}</strong></span><button class="btn-primary btn-sm" onclick="playFromContext('${escHtml(t.id)}','${encodeURIComponent(JSON.stringify(ranked.map(x => x.id)))}','Charts • ${state.chartSort}')">Play</button></div></div>`).join("") || `<p class="muted">No tracks yet.</p>`;
 
-  document.getElementById("adminTracksList").innerHTML = state.tracks.map(t => `
-    <div class="glass-card lb-row">
-      <div><strong>${escHtml(t.id)} — ${escHtml(t.title)}</strong> <span class="muted">• ${escHtml(t.language || "Instrumental")} • ${t.cover_url ? "Cover ✓" : "Default Cover"} • ${fmtDur(t.duration_sec)} • ${t.download_price_pi} Pi</span></div>
-      <div class="track-actions">
-        <button class="btn-primary btn-sm" onclick="playTrack('${escHtml(t.id)}')">Play</button>
-        <button class="btn-outline-sm" onclick="openEditTrackModal('${escHtml(t.id)}')">Edit</button>
-        <button class="btn-outline-sm" onclick="editTrackCover('${escHtml(t.id)}')">${t.cover_url ? "Change Cover" : "+ Cover"}</button>
-        <button class="btn-outline-sm" style="border-color:#ef4444;color:#f87171" onclick="deleteTrack('${escHtml(t.id)}')">Delete</button>
-      </div>
-    </div>`).join("") || `<p class="muted">No tracks in Neon yet.</p>`;
+  document.getElementById("adminTracksList").innerHTML = state.tracks.map(t => `<div class="glass-card lb-row"><div><strong>${escHtml(t.id)} — ${escHtml(t.title)}</strong> <span class="muted">• ${escHtml(t.language || "Instrumental")} • ${t.lyrics ? "Lyrics ✓" : "No Lyrics"} • ${fmtDur(t.duration_sec)} • ${t.download_price_pi} Pi</span></div><div class="track-actions"><button class="btn-primary btn-sm" onclick="playTrack('${escHtml(t.id)}')">Play</button><button class="btn-outline-sm" onclick="openEditTrackModal('${escHtml(t.id)}')">Edit</button><button class="btn-outline-sm" onclick="editTrackCover('${escHtml(t.id)}')">${t.cover_url ? "Change Cover" : "+ Cover"}</button><button class="btn-outline-sm" style="border-color:#ef4444;color:#f87171" onclick="deleteTrack('${escHtml(t.id)}')">Delete</button></div></div>`).join("") || `<p class="muted">No tracks in Neon yet.</p>`;
 
   const favTracks = state.tracks.filter(t => state.favorites.includes(t.id));
   document.getElementById("favoritesList").innerHTML = favTracks.map((t, i) => trackCardHTML(t, i, favTracks.map(x => x.id), "Favorites")).join("") || `<p class="muted">No favorites yet.</p>`;
   document.getElementById("playlistsContainer").innerHTML = state.playlists.map(pl => {
     const firstCover = pl.tracks.map(id => state.tracks.find(t => t.id === id)?.cover_url).find(Boolean) || DEFAULT_COVER_URL;
-    return `
-      <div class="glass-card playlist-card" onclick="openPlaylistView('${escHtml(pl.id)}')">
-        <div class="playlist-card-art">
-          <img src="${escHtml(firstCover)}" alt="${escHtml(pl.name)}" />
-        </div>
-        <strong>${escHtml(pl.name)}</strong>
-        <p class="muted">${pl.tracks.length} tracks</p>
-        <div class="track-actions mt-1" onclick="event.stopPropagation()">
-          <button class="btn-primary btn-sm" onclick="playPlaylist('${escHtml(pl.id)}')">Play All</button>
-          <button class="btn-outline-sm" onclick="openPlaylistManager('${escHtml(pl.id)}')">Edit / Add Songs</button>
-        </div>
-      </div>`;
+    return `<div class="glass-card playlist-card" onclick="openPlaylistView('${escHtml(pl.id)}')"><div class="playlist-card-art"><img src="${escHtml(firstCover)}" alt="${escHtml(pl.name)}" /></div><strong>${escHtml(pl.name)}</strong><p class="muted">${pl.tracks.length} tracks</p><div class="track-actions mt-1" onclick="event.stopPropagation()"><button class="btn-primary btn-sm" onclick="playPlaylist('${escHtml(pl.id)}')">Play All</button><button class="btn-outline-sm" onclick="openPlaylistManager('${escHtml(pl.id)}')">Edit / Add Songs</button></div></div>`;
   }).join("");
 
   const proTag = hasProAccess() ? (isFounderProUser() ? " • FOUNDER PRO" : " • PRO") : "";
   document.getElementById("userStatus").textContent = `${state.profile.displayName || "Shiva@shivaguru87"}${proTag}`;
-  document.getElementById("toggleProBtn").textContent = isExternalReadOnly
-    ? "Pi Browser Only"
-    : (hasProAccess() ? (isFounderProUser() ? "Founder Pro" : "Pro Active") : "Enable Pro");
+  document.getElementById("toggleProBtn").textContent = isExternalReadOnly ? "Pi Browser Only" : (hasProAccess() ? (isFounderProUser() ? "Founder Pro" : "Pro Active") : "Enable Pro");
 
   renderProfileView();
   renderCheckoutView();
-
-  if (state.activePlaylistId && document.getElementById("view-playlist")?.classList.contains("active")) {
-    renderPlaylistDetail();
-  }
-  if (document.getElementById("view-analytics")?.classList.contains("active")) {
-    renderAnalyticsTab();
-  }
+  if (document.getElementById("view-announcements")?.classList.contains("active")) renderAnnouncementsView();
+  if (state.activePlaylistId && document.getElementById("view-playlist")?.classList.contains("active")) renderPlaylistDetail();
+  if (document.getElementById("view-analytics")?.classList.contains("active")) renderAnalyticsTab();
 }
 
 document.getElementById("langPrevBtn")?.addEventListener("click", () => { state.langOffset = Math.max(0, state.langOffset - 6); renderCategoryCarousel(); });
-document.getElementById("langNextBtn")?.addEventListener("click", () => {
-  const maxOffset = Math.max(0, getLangCards().length - 6);
-  state.langOffset = Math.min(maxOffset, state.langOffset + 6);
-  renderCategoryCarousel();
-});
+document.getElementById("langNextBtn")?.addEventListener("click", () => { state.langOffset = Math.min(Math.max(0, getLangCards().length - 6), state.langOffset + 6); renderCategoryCarousel(); });
 document.getElementById("admLanguage").addEventListener("change", e => document.getElementById("admCustomLanguage").classList.toggle("hidden", e.target.value !== "__custom__"));
 document.getElementById("admFile").addEventListener("change", e => {
   const file = e.target.files[0]; if (!file) return;
@@ -2060,7 +2010,6 @@ document.getElementById("adminForm").onsubmit = async e => {
     if (!upRes.ok) throw new Error(upData.error || "Audio upload failed");
     let coverUrl = null;
     if (rawCoverFile) {
-      out.textContent = "Compressing & uploading cover art...";
       const coverFile = await compressCoverImage(rawCoverFile);
       const covRes = await fetch(`/api/upload?filename=${encodeURIComponent("cover-" + coverFile.name)}`, { method: "POST", headers: { "x-founder-key": state.founderKey }, body: coverFile });
       const covData = await covRes.json();
@@ -2080,6 +2029,7 @@ document.getElementById("adminForm").onsubmit = async e => {
         duration_sec: Number(document.getElementById("admDuration").value) || 0,
         download_price_pi: Math.max(0.1, Number(document.getElementById("admPrice").value)),
         has_vocals: document.getElementById("admVocals").checked,
+        lyrics: document.getElementById("admLyrics")?.value || "",
         audio_url: upData.url, cover_url: coverUrl, master_hash: hash
       })
     });
@@ -2094,6 +2044,12 @@ document.getElementById("adminForm").onsubmit = async e => {
 };
 
 document.getElementById("exportBackupBtn")?.addEventListener("click", exportLocalBackup);
+document.getElementById("autoBackupNowBtn")?.addEventListener("click", () => {
+  triggerBackupDownload(buildBackupPayload(), false);
+  localStorage.setItem("sonnix_last_auto_backup_date", new Date().toISOString().slice(0, 10));
+  document.getElementById("autoBackupNotice")?.classList.add("hidden");
+  syncBackupMetaUI();
+});
 document.getElementById("importBackupBtn")?.addEventListener("click", () => {
   if (!requirePiBrowserOrPrompt("restore backups")) return;
   const inp = document.getElementById("backupFileInput");
@@ -2109,10 +2065,7 @@ document.querySelectorAll(".nav-btn").forEach(btn => btn.onclick = () => {
   switchView(btn.dataset.view);
   if (btn.dataset.view === "analytics") loadFullAnalytics();
 });
-document.getElementById("refreshAnalyticsBtn")?.addEventListener("click", () => {
-  loadFullAnalytics();
-  showToast("Analytics refreshed");
-});
+document.getElementById("refreshAnalyticsBtn")?.addEventListener("click", () => { loadFullAnalytics(); showToast("Analytics refreshed"); });
 document.querySelectorAll(".hero .pill").forEach(p => p.onclick = () => {
   document.querySelectorAll(".hero .pill").forEach(x => x.classList.remove("active"));
   p.classList.add("active"); state.section = p.dataset.section; renderAll();
@@ -2157,7 +2110,7 @@ document.getElementById("verifyBtn").onclick = () => {
   else out.innerHTML = `<strong>No match found.</strong>`;
 };
 
-initPiTestnetSdk();
+initPiSdk();
 syncLanguageSelects();
 syncFounderUI(); syncPlayerUI(); renderAnalyticsStrip();
 loadTracks().then(() => { sendHeartbeat(); refreshRealtimeAnalytics(); });

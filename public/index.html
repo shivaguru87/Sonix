@@ -13,7 +13,7 @@
     <div class="brand">
       <span class="logo-mark">S</span>
       <span>SONNIX</span>
-      <span id="mobileModeBadge" class="badge-beta">DEMO</span>
+      <span id="mobileModeBadge" class="badge-beta">MAINNET</span>
     </div>
     <div class="mobile-header-actions">
       <button id="mobileHomeBtn" class="btn-outline-sm" aria-label="Go to Home">Home</button>
@@ -30,7 +30,7 @@
       <div class="brand desktop-only">
         <span class="logo-mark">S</span>
         <span>SONNIX</span>
-        <span id="desktopModeBadge" class="badge-beta">DEMO</span>
+        <span id="desktopModeBadge" class="badge-beta">MAINNET</span>
       </div>
 
       <div class="drawer-header mobile-only">
@@ -40,6 +40,7 @@
 
       <nav class="nav-links">
         <button class="nav-btn active" data-view="home">Home</button>
+        <button class="nav-btn" data-view="announcements">Announcements & Releases</button>
         <button class="nav-btn" data-view="explore">Explore</button>
         <button class="nav-btn" data-view="charts">Top Charts</button>
         <button class="nav-btn" data-view="library">Library</button>
@@ -68,6 +69,14 @@
         <button id="externalBannerOpenBtn" class="btn-primary btn-sm">Open in Pi Browser</button>
       </div>
 
+      <div id="autoBackupNotice" class="external-banner hidden">
+        <div>
+          <strong>Daily JSON Backup Ready</strong>
+          <span class="muted" id="autoBackupNoticeText"> — Your browser blocked automatic download today.</span>
+        </div>
+        <button id="autoBackupNowBtn" class="btn-primary btn-sm">Download Backup JSON</button>
+      </div>
+
       <header class="topbar">
         <div class="live-pulse">
           <span class="dot"></span>
@@ -76,16 +85,16 @@
         <div class="user-pill">
           <span id="userStatus">Shiva@shivaguru87</span>
           <button id="piTopAuthBtn" class="btn-outline-sm">Pi Auth</button>
-          <button id="toggleProBtn" class="btn-outline-sm">Enable Pro (Demo)</button>
+          <button id="toggleProBtn" class="btn-outline-sm">Enable Pro</button>
         </div>
       </header>
 
       <!-- HOME -->
       <section id="view-home" class="view active">
         <div class="hero">
-          <span class="hero-tag">VERIFIED AI • FOUNDER STAMP</span>
+          <span class="hero-tag">PI MAINNET • VERIFIED AI</span>
           <h1>Music for Listeners.<br />Audio for Every Industry.</h1>
-          <p>Stream unlimited curated AI tracks for <strong>1 Pi/month</strong>. Download with a blockchain-backed commercial license from <strong>0.1 Pi/track</strong> (bundle discounts on 2+ tracks).</p>
+          <p>Stream unlimited curated AI tracks for <strong>1 Pi/month</strong>. Download licensed <strong>MP3</strong> tracks from <strong>0.1 Pi/track</strong> (bundle discounts on 2+ tracks; <strong>WAV files coming in the future</strong>).</p>
           <div class="mode-pills">
             <button class="pill active" data-section="all">All</button>
             <button class="pill" data-section="listen">Listen</button>
@@ -125,10 +134,26 @@
         <div id="homeTracks" class="track-grid"></div>
       </section>
 
+      <!-- ANNOUNCEMENTS & NEW RELEASES SHOWCASE -->
+      <section id="view-announcements" class="view">
+        <div class="row-between">
+          <div>
+            <h2 class="section-title">Announcements & New Releases Showcase</h2>
+            <p class="muted">Mainnet updates, MP3-only delivery notice (WAV coming soon), lyrics support, and latest drops.</p>
+          </div>
+          <button id="addAnnouncementBtn" class="btn-primary btn-sm hidden">+ Post Announcement</button>
+        </div>
+
+        <div id="announcementsList" class="leaderboard-list" style="margin-bottom:20px"></div>
+
+        <h3 class="section-title">New Releases Showcase</h3>
+        <div id="newReleasesGrid" class="track-grid"></div>
+      </section>
+
       <!-- EXPLORE -->
       <section id="view-explore" class="view">
         <h2 class="section-title">Explore Catalog</h2>
-        <input type="text" id="searchInput" class="search-bar" placeholder="Search tracks, industries, moods, languages..." />
+        <input type="text" id="searchInput" class="search-bar" placeholder="Search tracks, industries, moods, languages, lyrics..." />
         <div class="filters-row">
           <select id="filterType">
             <option value="all">All Types</option>
@@ -256,9 +281,10 @@
             <ul class="pro-list">
               <li>Full-length playback on every track</li>
               <li>Create unlimited playlists & save favorites</li>
-              <li>Commercial licenses with bundle discounts on 2+ songs</li>
+              <li>Commercial MP3 licenses with bundle discounts on 2+ songs</li>
             </ul>
-            <button id="subscribeBtn" class="btn-primary">Activate Pro (Demo)</button>
+            <p class="muted" id="proTimingStatus">Not active • 1 Pi / month (30 days)</p>
+            <button id="subscribeBtn" class="btn-primary">Subscribe (1 Pi / mo)</button>
           </div>
 
           <div class="glass-card checkout-card">
@@ -269,11 +295,11 @@
               </div>
               <button id="clearCartBtn" class="btn-outline-sm">Clear Cart</button>
             </div>
-            <p class="muted">Songs stay in your checkout list until removed or purchased. Bundle discount: <strong>10% off for 2 songs</strong>, <strong>20% off for 3+ songs</strong>.</p>
+            <p class="muted">Songs stay in your checkout list until removed or purchased. Bundle discount: <strong>10% off for 2 songs</strong>, <strong>20% off for 3+ songs</strong>. Currently <strong>MP3 downloads only</strong>; <strong>WAV files will be added in the future</strong>.</p>
             <div id="checkoutItemsList" class="checkout-items"></div>
             <div id="checkoutSummary" class="checkout-summary"></div>
-            <div class="final-sale-note">Final Sale: Once bought, no returns, refunds, or exchanges.</div>
-            <button id="checkoutBuyBtn" class="btn-primary">Complete Purchase</button>
+            <div class="final-sale-note">Final Sale: Once bought, no returns, refunds, or exchanges. Format: MP3 only (WAV coming in future).</div>
+            <button id="checkoutBuyBtn" class="btn-primary">Pay with Pi Network</button>
           </div>
         </div>
       </section>
@@ -300,7 +326,7 @@
         <h3 class="section-title mt-1">Subscription & Billing History</h3>
         <div id="subscriptionHistoryList" class="licenses-list"></div>
 
-        <h3 class="section-title mt-1">Purchased Commercial Licenses</h3>
+        <h3 class="section-title mt-1">Purchased Commercial Licenses (MP3 Downloads)</h3>
         <div id="licensesList" class="licenses-list"></div>
       </section>
 
@@ -345,7 +371,8 @@
           <input type="number" id="admDuration" placeholder="Duration in seconds (auto-fills from MP3)" min="1" />
           <input type="number" id="admPrice" placeholder="Download Price in Pi (min 0.1)" step="0.05" min="0.1" value="0.1" required />
           <label class="checkbox-row"><input type="checkbox" id="admVocals" /> Contains Vocals</label>
-          <label class="muted">Upload MP3 Audio File (required, max ~4 MB):</label>
+          <textarea id="admLyrics" class="snx-input" rows="5" style="border-radius:16px" placeholder="Optional: Attach song lyrics (ready for future & current releases)..."></textarea>
+          <label class="muted">Upload MP3 Audio File (required, max ~4 MB — WAV support planned for future):</label>
           <input type="file" id="admFile" accept="audio/mpeg,audio/mp3,audio/*" required />
           <label class="muted">Upload Cover Art (auto-compressed like Smallcart):</label>
           <input type="file" id="admCover" accept="image/*" />
@@ -353,9 +380,10 @@
         </form>
         <div id="adminHashOut" class="muted mt-1"></div>
 
-        <h3 class="section-title mt-1">Local Device Backup & Recovery</h3>
+        <h3 class="section-title mt-1">Local Device Backup & Recovery (Daily Auto-JSON)</h3>
         <div class="glass-card">
-          <p class="muted">Download a full JSON copy of your catalog, licenses, receipts, profile, and playlists to your PC. If anything is deleted from Neon, restore it here.</p>
+          <p class="muted">Automatic daily JSON backup runs once per day into your browser downloads (save into a backup folder alongside your GitHub folders). Restore to Neon anytime.</p>
+          <div id="backupScheduleMeta" class="muted mt-1">Last daily backup: Never</div>
           <div class="track-actions mt-1">
             <button id="exportBackupBtn" class="btn-primary btn-sm">Export Backup (.json)</button>
             <button id="importBackupBtn" class="btn-outline-sm">Restore Backup to Neon</button>
@@ -408,7 +436,7 @@
         </p>
         <div class="code-box">
           Target URL: <code id="piGateUrl">https://sonnix.space</code><br>
-          Network: <strong>Pi Testnet</strong>
+          Network: <strong>Pi Mainnet</strong>
         </div>
         <div class="pi-gate-actions">
           <button id="piGateOpenBtn" class="btn-primary">Open in Pi Browser</button>
@@ -437,7 +465,10 @@
     <div class="snx-fp-top">
       <button id="fpCloseBtn" class="snx-icon-btn">▼ Minimize</button>
       <div id="fpContextLabel" class="muted">Queue</div>
-      <button id="fpAddPlaylistBtn" class="snx-icon-btn">+ Playlist</button>
+      <div style="display:flex;gap:6px">
+        <button id="fpLyricsBtn" class="snx-icon-btn">Lyrics</button>
+        <button id="fpAddPlaylistBtn" class="snx-icon-btn">+ Playlist</button>
+      </div>
     </div>
     <div class="snx-fp-body">
       <img id="fpArt" class="snx-fp-art" src="/assets/default-cover.jpg" alt="Cover" />

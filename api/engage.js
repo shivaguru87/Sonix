@@ -10,12 +10,12 @@ function getSql() {
 }
 
 function isTestnetMode() {
-  const sandbox = String(process.env.PI_SANDBOX ?? "true").trim().toLowerCase();
-  const network = String(process.env.PI_NETWORK ?? process.env.NETWORK_MODE ?? "testnet")
+  const sandbox = String(process.env.PI_SANDBOX ?? "false").trim().toLowerCase();
+  const network = String(process.env.PI_NETWORK ?? process.env.NETWORK_MODE ?? "mainnet")
     .trim()
     .toLowerCase();
-  if (network === "mainnet" && sandbox === "false") return false;
-  return sandbox !== "false" || network !== "mainnet";
+  if (network === "testnet" || sandbox === "true") return true;
+  return false;
 }
 
 const ALLOWED = {
@@ -55,8 +55,6 @@ export default async function handler(req, res) {
       rows = await sql`UPDATE tracks SET saves = saves + 1 WHERE id = ${track_id} RETURNING *`;
     } else if (action === "download" || action === "testnet_license_record") {
       if (testnet) {
-        // Testnet rule: keep everything else working, record test license metadata,
-        // and strictly block download increments, download_events, and file URLs.
         rows = await sql`SELECT * FROM tracks WHERE id = ${track_id}`;
       } else {
         rows = await sql`UPDATE tracks SET downloads = downloads + 1 WHERE id = ${track_id} RETURNING *`;
@@ -108,14 +106,13 @@ export default async function handler(req, res) {
         try {
           const bundleLabel = bundleId ? ` • ${bundleId}` : "";
           const discLabel = discountPct ? ` (${discountPct}% off)` : "";
-          const modeLabel = testnet ? " • TESTNET_RECORD_ONLY" : "";
           await sql`
             INSERT INTO activity_log (event_type, track_id, track_title, details, country, region)
             VALUES (
-              ${testnet ? "testnet_license_recorded" : "license_issued"},
+              'license_issued',
               ${track_id},
               ${license.title || track_id},
-              ${`${pricePi} Pi${discLabel} • ${license.code}${bundleLabel}${modeLabel}`},
+              ${`${pricePi} Pi${discLabel} • ${license.code}${bundleLabel} • MP3`},
               ${country},
               ${region}
             )
@@ -125,12 +122,12 @@ export default async function handler(req, res) {
 
       if (!rows?.length) return res.status(404).json({ error: "Track not found" });
 
-      const safeTrack = testnet ? { ...rows[0], audio_url: null } : rows[0];
       return res.status(200).json({
-        track: safeTrack,
+        track: testnet ? { ...rows[0], audio_url: null } : rows[0],
         network: testnet ? "testnet" : "mainnet",
+        format: "mp3",
+        wav_coming_soon: true,
         download_blocked: testnet,
-        testnet_record_only: testnet,
         download_url: testnet ? null : rows[0].audio_url || null
       });
     }

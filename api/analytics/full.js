@@ -1,5 +1,7 @@
 import { neon } from "@neondatabase/serverless";
 
+const TOTAL_SONGS_BASELINE = 32;
+
 function getSql() {
   const url =
     process.env.SONIX_DB_DATABASE_URL ||
@@ -123,6 +125,11 @@ export default async function handler(req, res) {
       year: activity.filter((a) => a.event_type === type && new Date(a.created_at).getTime() >= periods.year).length
     });
 
+    const added = countPeriod("track_added");
+    const deleted = countPeriod("track_deleted");
+    const subEvents = activity.filter((a) => a.event_type === "subscription_activated" || a.event_type === "pro_subscribed");
+    const activeSubs = subEvents.filter((a) => new Date(a.created_at).getTime() >= periods.month).length;
+
     const totalDownloads = tracks.reduce((sum, t) => sum + (Number(t.downloads) || 0), 0);
     const totalListens = tracks.reduce((sum, t) => sum + (Number(t.listens) || 0), 0);
 
@@ -137,6 +144,10 @@ export default async function handler(req, res) {
         live: Object.entries(liveCountryMap).sort((a, b) => b[1] - a[1]),
         all_time: Object.entries(allCountryMap).sort((a, b) => b[1] - a[1])
       },
+      subscribers: {
+        total: subEvents.length,
+        active: activeSubs
+      },
       licenses: {
         total: licenses.length,
         issued_verified: verifiedLicenses.length,
@@ -145,14 +156,19 @@ export default async function handler(req, res) {
       },
       downloads: {
         total: totalDownloads,
+        format: "mp3",
+        wav_coming_soon: true,
         by_country: Object.entries(dlCountryMap).sort((a, b) => b[1] - a[1]),
         by_region: Object.entries(dlRegionMap).sort((a, b) => b[1] - a[1]),
         top5: top5Downloads
       },
       songs: {
-        total: tracks.length,
-        added: countPeriod("track_added"),
-        deleted: countPeriod("track_deleted"),
+        total: Math.max(tracks.length, TOTAL_SONGS_BASELINE),
+        raw_total: tracks.length,
+        baseline: TOTAL_SONGS_BASELINE,
+        net_delta: added.year - deleted.year,
+        added,
+        deleted,
         recent_activity: activity.slice(0, 20)
       },
       devices: {

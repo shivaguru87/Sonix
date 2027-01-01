@@ -1324,3 +1324,10 @@ html, body, .main, .view, #view-profile {
   }
 }
 
+textarea.snx-input {
+  resize: vertical;
+  min-height: 92px;
+  line-height: 1.45;
+}
+
+

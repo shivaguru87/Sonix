@@ -29,19 +29,30 @@ export default async function handler(req, res) {
       FROM tracks
     `;
 
+    let subscribersCount = 0;
+    try {
+      const subRows = await sql`
+        SELECT COUNT(*)::int AS cnt
+        FROM activity_log
+        WHERE event_type IN ('subscription_activated', 'pro_subscribed')
+      `;
+      subscribersCount = Number(subRows?.[0]?.cnt || 0);
+    } catch {}
+
     const uniqueRegions = [
-  ...new Set(activeRows.map((r) => r.region).filter(Boolean))
-];
-const visibleRegions = uniqueRegions.slice(0, 4);
-const extraRegions = uniqueRegions.length - visibleRegions.length;
-const regions =
-  extraRegions > 0
-    ? `${visibleRegions.join(", ")} +${extraRegions}`
-    : visibleRegions.join(", ");
+      ...new Set(activeRows.map((r) => r.region).filter(Boolean))
+    ];
+    const visibleRegions = uniqueRegions.slice(0, 4);
+    const extraRegions = uniqueRegions.length - visibleRegions.length;
+    const regions =
+      extraRegions > 0
+        ? `${visibleRegions.join(", ")} +${extraRegions}`
+        : visibleRegions.join(", ");
 
     return res.status(200).json({
       live_count: activeRows.length,
       regions: regions || "No active listeners",
+      subscribers_count: subscribersCount,
       tracks: trackRows
     });
   } catch (err) {

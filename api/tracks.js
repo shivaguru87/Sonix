@@ -42,7 +42,6 @@ export default async function handler(req, res) {
 
       const body = req.body || {};
 
-      // Restore deleted tracks & licenses from a Founder JSON backup (idempotent)
       if (body.action === "restore") {
         const tracks = Array.isArray(body.tracks) ? body.tracks : [];
         const licenses = Array.isArray(body.licenses) ? body.licenses : [];
@@ -51,20 +50,38 @@ export default async function handler(req, res) {
 
         for (const t of tracks) {
           if (!t?.id || !t?.title || !t?.audio_url) continue;
-          const inserted = await sql`
-            INSERT INTO tracks (
-              id, title, media_type, audio_url, cover_url, track_type, primary_section, category,
-              mood, language, has_vocals, bpm, duration_sec, download_price_pi, master_hash, is_active
-            ) VALUES (
-              ${t.id}, ${t.title}, ${t.media_type || "audio"}, ${t.audio_url}, ${t.cover_url || null},
-              ${t.track_type || "song"}, ${t.primary_section || "work"}, ${t.category || "General"},
-              ${t.mood || "Calm"}, ${t.language || "Instrumental"}, ${Boolean(t.has_vocals)},
-              ${Number(t.bpm) || 110}, ${Number(t.duration_sec) || 0},
-              ${Math.max(0.1, Number(t.download_price_pi) || 0.1)}, ${t.master_hash || "restored"}, TRUE
-            )
-            ON CONFLICT (id) DO NOTHING
-            RETURNING id
-          `;
+          let inserted = [];
+          try {
+            inserted = await sql`
+              INSERT INTO tracks (
+                id, title, media_type, audio_url, cover_url, track_type, primary_section, category,
+                mood, language, has_vocals, bpm, duration_sec, download_price_pi, master_hash, lyrics, is_active
+              ) VALUES (
+                ${t.id}, ${t.title}, ${t.media_type || "audio"}, ${t.audio_url}, ${t.cover_url || null},
+                ${t.track_type || "song"}, ${t.primary_section || "work"}, ${t.category || "General"},
+                ${t.mood || "Calm"}, ${t.language || "Instrumental"}, ${Boolean(t.has_vocals)},
+                ${Number(t.bpm) || 110}, ${Number(t.duration_sec) || 0},
+                ${Math.max(0.1, Number(t.download_price_pi) || 0.1)}, ${t.master_hash || "restored"}, ${t.lyrics || null}, TRUE
+              )
+              ON CONFLICT (id) DO NOTHING
+              RETURNING id
+            `;
+          } catch {
+            inserted = await sql`
+              INSERT INTO tracks (
+                id, title, media_type, audio_url, cover_url, track_type, primary_section, category,
+                mood, language, has_vocals, bpm, duration_sec, download_price_pi, master_hash, is_active
+              ) VALUES (
+                ${t.id}, ${t.title}, ${t.media_type || "audio"}, ${t.audio_url}, ${t.cover_url || null},
+                ${t.track_type || "song"}, ${t.primary_section || "work"}, ${t.category || "General"},
+                ${t.mood || "Calm"}, ${t.language || "Instrumental"}, ${Boolean(t.has_vocals)},
+                ${Number(t.bpm) || 110}, ${Number(t.duration_sec) || 0},
+                ${Math.max(0.1, Number(t.download_price_pi) || 0.1)}, ${t.master_hash || "restored"}, TRUE
+              )
+              ON CONFLICT (id) DO NOTHING
+              RETURNING id
+            `;
+          }
           if (inserted.length) restoredTracks += 1;
         }
 
@@ -89,7 +106,7 @@ export default async function handler(req, res) {
         title, audio_url, cover_url = null, track_type = "song",
         primary_section = "work", category, mood = "Calm",
         language = "Instrumental", has_vocals = false, bpm = 110,
-        duration_sec = 0, download_price_pi = 0.1, master_hash
+        duration_sec = 0, download_price_pi = 0.1, master_hash, lyrics = null
       } = body;
 
       if (!title || !audio_url || !category) {
@@ -104,17 +121,32 @@ export default async function handler(req, res) {
       }
       const nextId = `SNX-${String(maxNum + 1).padStart(3, "0")}`;
 
-      const [created] = await sql`
-        INSERT INTO tracks (
-          id, title, media_type, audio_url, cover_url, track_type, primary_section, category,
-          mood, language, has_vocals, bpm, duration_sec, download_price_pi, master_hash, is_active
-        ) VALUES (
-          ${nextId}, ${title}, 'audio', ${audio_url}, ${cover_url || null}, ${track_type}, ${primary_section}, ${category},
-          ${mood}, ${language}, ${Boolean(has_vocals)}, ${Number(bpm) || 110}, ${Number(duration_sec) || 0},
-          ${Math.max(0.1, Number(download_price_pi) || 0.1)}, ${master_hash || "pending"}, TRUE
-        )
-        RETURNING *
-      `;
+      let created;
+      try {
+        [created] = await sql`
+          INSERT INTO tracks (
+            id, title, media_type, audio_url, cover_url, track_type, primary_section, category,
+            mood, language, has_vocals, bpm, duration_sec, download_price_pi, master_hash, lyrics, is_active
+          ) VALUES (
+            ${nextId}, ${title}, 'audio', ${audio_url}, ${cover_url || null}, ${track_type}, ${primary_section}, ${category},
+            ${mood}, ${language}, ${Boolean(has_vocals)}, ${Number(bpm) || 110}, ${Number(duration_sec) || 0},
+            ${Math.max(0.1, Number(download_price_pi) || 0.1)}, ${master_hash || "pending"}, ${lyrics || null}, TRUE
+          )
+          RETURNING *
+        `;
+      } catch {
+        [created] = await sql`
+          INSERT INTO tracks (
+            id, title, media_type, audio_url, cover_url, track_type, primary_section, category,
+            mood, language, has_vocals, bpm, duration_sec, download_price_pi, master_hash, is_active
+          ) VALUES (
+            ${nextId}, ${title}, 'audio', ${audio_url}, ${cover_url || null}, ${track_type}, ${primary_section}, ${category},
+            ${mood}, ${language}, ${Boolean(has_vocals)}, ${Number(bpm) || 110}, ${Number(duration_sec) || 0},
+            ${Math.max(0.1, Number(download_price_pi) || 0.1)}, ${master_hash || "pending"}, TRUE
+          )
+          RETURNING *
+        `;
+      }
       await logActivity(sql, "track_added", created.id, created.title, `${language} • ${track_type}`);
       return res.status(201).json({ track: created });
     }
@@ -130,26 +162,50 @@ export default async function handler(req, res) {
       const [current] = await sql`SELECT * FROM tracks WHERE id = ${id}`;
       if (!current) return res.status(404).json({ error: "Track not found" });
 
-      const [updated] = await sql`
-        UPDATE tracks
-        SET
-          title = ${body.title ?? current.title},
-          track_type = ${body.track_type ?? current.track_type},
-          primary_section = ${body.primary_section ?? current.primary_section},
-          category = ${body.category ?? current.category},
-          language = ${body.language ?? current.language},
-          mood = ${body.mood ?? current.mood},
-          bpm = ${body.bpm !== undefined ? Number(body.bpm) : current.bpm},
-          duration_sec = ${body.duration_sec !== undefined ? Number(body.duration_sec) : current.duration_sec},
-          download_price_pi = ${body.download_price_pi !== undefined ? Math.max(0.1, Number(body.download_price_pi)) : current.download_price_pi},
-          has_vocals = ${body.has_vocals !== undefined ? Boolean(body.has_vocals) : current.has_vocals},
-          cover_url = ${body.cover_url !== undefined ? body.cover_url : current.cover_url},
-          audio_url = ${body.audio_url !== undefined ? body.audio_url : current.audio_url},
-          master_hash = ${body.master_hash !== undefined ? body.master_hash : current.master_hash}
-        WHERE id = ${id}
-        RETURNING *
-      `;
-      await logActivity(sql, "track_updated", updated.id, updated.title, "Metadata/cover updated");
+      let updated;
+      try {
+        [updated] = await sql`
+          UPDATE tracks
+          SET
+            title = ${body.title ?? current.title},
+            track_type = ${body.track_type ?? current.track_type},
+            primary_section = ${body.primary_section ?? current.primary_section},
+            category = ${body.category ?? current.category},
+            language = ${body.language ?? current.language},
+            mood = ${body.mood ?? current.mood},
+            bpm = ${body.bpm !== undefined ? Number(body.bpm) : current.bpm},
+            duration_sec = ${body.duration_sec !== undefined ? Number(body.duration_sec) : current.duration_sec},
+            download_price_pi = ${body.download_price_pi !== undefined ? Math.max(0.1, Number(body.download_price_pi)) : current.download_price_pi},
+            has_vocals = ${body.has_vocals !== undefined ? Boolean(body.has_vocals) : current.has_vocals},
+            lyrics = ${body.lyrics !== undefined ? body.lyrics : (current.lyrics ?? null)},
+            cover_url = ${body.cover_url !== undefined ? body.cover_url : current.cover_url},
+            audio_url = ${body.audio_url !== undefined ? body.audio_url : current.audio_url},
+            master_hash = ${body.master_hash !== undefined ? body.master_hash : current.master_hash}
+          WHERE id = ${id}
+          RETURNING *
+        `;
+      } catch {
+        [updated] = await sql`
+          UPDATE tracks
+          SET
+            title = ${body.title ?? current.title},
+            track_type = ${body.track_type ?? current.track_type},
+            primary_section = ${body.primary_section ?? current.primary_section},
+            category = ${body.category ?? current.category},
+            language = ${body.language ?? current.language},
+            mood = ${body.mood ?? current.mood},
+            bpm = ${body.bpm !== undefined ? Number(body.bpm) : current.bpm},
+            duration_sec = ${body.duration_sec !== undefined ? Number(body.duration_sec) : current.duration_sec},
+            download_price_pi = ${body.download_price_pi !== undefined ? Math.max(0.1, Number(body.download_price_pi)) : current.download_price_pi},
+            has_vocals = ${body.has_vocals !== undefined ? Boolean(body.has_vocals) : current.has_vocals},
+            cover_url = ${body.cover_url !== undefined ? body.cover_url : current.cover_url},
+            audio_url = ${body.audio_url !== undefined ? body.audio_url : current.audio_url},
+            master_hash = ${body.master_hash !== undefined ? body.master_hash : current.master_hash}
+          WHERE id = ${id}
+          RETURNING *
+        `;
+      }
+      await logActivity(sql, "track_updated", updated.id, updated.title, "Metadata/cover/lyrics updated");
       return res.status(200).json({ track: updated });
     }
 
