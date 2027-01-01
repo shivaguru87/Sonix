@@ -408,8 +408,18 @@ function syncMoodSelects(selectedValue = null) {
   }
 }
 
-document.getElementById("admMood")?.addEventListener("change", e => {
-  document.getElementById("admCustomMood")?.classList.toggle("hidden", e.target.value !== "__custom__");
+document.getElementById("admMood")?.addEventListener("change", (e) => {
+  const input = document.getElementById("admCustomMood");
+  if (!input) return;
+  const isCustom = e.target.value === "__custom__";
+  input.classList.toggle("hidden", !isCustom);
+  if (isCustom) {
+    input.required = true;
+    input.focus();
+  } else {
+    input.required = false;
+    input.value = "";
+  }
 });
 
 function syncCategoryFilter() {

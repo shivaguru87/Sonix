@@ -335,11 +335,15 @@
         <h2 class="section-title">Founder Admin — Upload AI Track</h2>
         <form id="adminForm" class="glass-card admin-form">
           <input type="text" id="admTitle" placeholder="Track Title (e.g. Halla Gulla)" required />
-          <select id="admType">
-            <option value="song">Song</option>
-            <option value="beat_sample">Beat Sample</option>
-            <option value="bgm">BGM / Score</option>
-          </select>
+          <select id="admMood">
+  	<option value="Calm">Calm</option>
+ 	 <option value="Energetic">Energetic</option>
+  	<option value="Inspiring">Inspiring</option>
+  	<option value="Dark">Dark</option>
+  	<option value="__custom__">+ Custom Mood (add new)...</option>
+	</select>
+	<input type="text" id="admCustomMood" class="hidden" placeholder="Enter new mood name (e.g. Romantic, Devotional)" />
+
           <select id="admSection">
             <option value="listen">Listen (Everyday)</option>
             <option value="work">For Work & Industries</option>
@@ -367,6 +371,7 @@
             <option value="Inspiring">Inspiring</option>
             <option value="Dark">Dark</option>
           </select>
+	  <input type="text" id="admCustomMood" class="hidden" placeholder="Enter new mood name" />
           <input type="number" id="admBpm" placeholder="BPM (e.g. 128)" value="110" required />
           <input type="number" id="admDuration" placeholder="Duration in seconds (auto-fills from MP3)" min="1" />
           <input type="number" id="admPrice" placeholder="Download Price in Pi (min 0.1)" step="0.05" min="0.1" value="0.1" required />
