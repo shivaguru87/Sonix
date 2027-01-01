@@ -6,24 +6,32 @@
   <title>Sonnix — AI Music & Commercial Beats on Pi</title>
   <link rel="stylesheet" href="styles.css" />
   <script src="https://sdk.minepi.com/pi-sdk.js"></script>
-<link rel="icon" type="image/png" sizes="32x32" href="/assets/logo.png?v=2" />
-<link rel="icon" type="image/png" sizes="192x192" href="/assets/logo.png?v=2" />
-<link rel="apple-touch-icon" href="/assets/logo.png?v=2" />
 </head>
 <body>
   <!-- MOBILE HEADER -->
-  <div class="brand">
-  <img src="/assets/logo.png?v=2" alt="Sonnix logo" class="brand-logo" />
-  <span>SONNIX</span>
-  <span id="mobileModeBadge" class="badge-beta">MAINNET</span>
-</div>
+  <header class="mobile-header">
+    <div class="brand">
+      <span class="logo-mark">S</span>
+      <span>SONNIX</span>
+      <span id="mobileModeBadge" class="badge-beta">MAINNET</span>
+    </div>
+    <div class="mobile-header-actions">
+      <button id="mobileHomeBtn" class="btn-outline-sm" aria-label="Go to Home">Home</button>
+      <button id="menuToggle" class="burger-btn" aria-label="Open menu">☰</button>
+    </div>
+  </header>
 
-<!-- Desktop sidebar -->
-<div class="brand desktop-only">
-  <img src="/assets/logo.png?v=2" alt="Sonnix logo" class="brand-logo" />
-  <span>SONNIX</span>
-  <span id="desktopModeBadge" class="badge-beta">MAINNET</span>
-</div>
+  <!-- BACKDROP -->
+  <div id="sidebarBackdrop" class="sidebar-backdrop hidden"></div>
+
+  <div class="app-shell">
+    <!-- SIDEBAR / DRAWER -->
+    <aside id="sidebar" class="sidebar">
+      <div class="brand desktop-only">
+        <span class="logo-mark">S</span>
+        <span>SONNIX</span>
+        <span id="desktopModeBadge" class="badge-beta">MAINNET</span>
+      </div>
 
       <div class="drawer-header mobile-only">
         <span class="brand">Menu</span>
