@@ -1353,9 +1353,8 @@ function renderAnalyticsTab() {
   const dlRegions = d?.downloads?.by_region || [];
   const top5 = d?.downloads?.top5 || [...state.tracks].sort((a, b) => (b.downloads || 0) - (a.downloads || 0)).slice(0, 5);
 
-  // Keep existing period-counting algorithm untouched; seed 32 baseline on initial display
   const rawSongsTotal = d?.songs?.total ?? state.tracks.length;
-  const songsTotal = Math.max(rawSongsTotal, TOTAL_SONGS_BASELINE + (d?.songs?.net_delta ?? 0));
+  const songsTotal = Math.max(rawSongsTotal, TOTAL_SONGS_BASELINE);
   const added = d?.songs?.added || { today: 0, week: 0, month: 0, year: 0 };
   const deleted = d?.songs?.deleted || { today: 0, week: 0, month: 0, year: 0 };
   const devLive = d?.devices?.live || { Android: 0, iOS: 0, Desktop: 0 };
@@ -1418,13 +1417,13 @@ function renderAnalyticsTab() {
             : `<div class="analytics-pill-row">${pillList(dlRegions)}</div>`
       }
     `),
-    card("songs", "5. Total Songs", `${songsTotal}`, "Added & deleted timeline (baseline 32)", `
+    card("songs", "5. Total Songs", `${songsTotal}`, "2027 timeline • baseline 32", `
       <div class="analytics-grid-2">
         <div><strong>Added</strong></div><div><strong>Deleted</strong></div>
         <div>Today: ${added.today}</div><div>Today: ${deleted.today}</div>
-        <div>Last 7 days: ${added.week + TOTAL_SONGS_BASELINE}</div><div>Last 7 days: ${deleted.week}</div>
-        <div>This month: ${added.month + TOTAL_SONGS_BASELINE}</div><div>This month: ${deleted.month}</div>
-        <div>This year: ${added.year + TOTAL_SONGS_BASELINE}</div><div>This year: ${deleted.year}</div>
+        <div>Last 7 days: ${added.week}</div><div>Last 7 days: ${deleted.week}</div>
+        <div>This month: ${added.month}</div><div>This month: ${deleted.month}</div>
+        <div>This year (2027): ${added.year}</div><div>This year (2027): ${deleted.year}</div>
       </div>
     `),
     card("devices", "6. All Devices", `${devTotal}`, "App opens (start to current)", `

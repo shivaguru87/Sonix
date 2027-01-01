@@ -111,11 +111,12 @@ export default async function handler(req, res) {
 
     const now = Date.now();
     const dayMs = 86400000;
+    const year2027Start = Date.UTC(2027, 0, 1, 0, 0, 0, 0);
     const periods = {
-      today: now - dayMs,
-      week: now - 7 * dayMs,
-      month: now - 30 * dayMs,
-      year: now - 365 * dayMs
+      today: Math.max(now - dayMs, year2027Start),
+      week: Math.max(now - 7 * dayMs, year2027Start),
+      month: Math.max(now - 30 * dayMs, year2027Start),
+      year: year2027Start
     };
 
     const countPeriod = (type) => ({
@@ -166,6 +167,7 @@ export default async function handler(req, res) {
         total: Math.max(tracks.length, TOTAL_SONGS_BASELINE),
         raw_total: tracks.length,
         baseline: TOTAL_SONGS_BASELINE,
+        year_start: "2027-01-01",
         net_delta: added.year - deleted.year,
         added,
         deleted,
