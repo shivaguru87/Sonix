@@ -1330,4 +1330,12 @@ textarea.snx-input {
   line-height: 1.45;
 }
 
+.brand-logo {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  object-fit: cover;
+  display: block;
+}
+
 
