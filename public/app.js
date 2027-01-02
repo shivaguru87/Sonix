@@ -1966,7 +1966,11 @@ function renderCategoryCarousel() {
 }
 
 function getFilteredExploreTracks() {
-  const q = document.getElementById("searchInput").value.toLowerCase();
+  const rawQ = document.getElementById("searchInput").value.trim().toLowerCase();
+  const q = rawQ.replace(/\s*bpm\s*/gi, " ").trim();
+  const bpmMatch = rawQ.match(/\b(\d{2,3})\s*(?:bpm)?\b/i);
+  const targetBpm = bpmMatch ? Number(bpmMatch[1]) : null;
+
   const fType = document.getElementById("filterType")?.value || "all";
   const fCat = document.getElementById("filterCategory")?.value || "all";
   const fl = document.getElementById("filterLanguage").value;
@@ -1974,10 +1978,19 @@ function getFilteredExploreTracks() {
   const fm = document.getElementById("filterMood").value;
   const fd = document.getElementById("filterDuration").value;
   const ft = document.getElementById("filterTempo").value;
+
   return state.tracks.filter(t => {
     const lang = t.language || "Instrumental";
     const tType = t.track_type || "song";
-    if (q && !`${t.title} ${t.category} ${t.mood} ${lang} ${tType} ${t.lyrics || ""}`.toLowerCase().includes(q)) return false;
+    const bpmNum = Number(t.bpm);
+
+    if (rawQ) {
+      const hay = `${t.id || ""} ${t.title || ""} ${t.category || ""} ${t.mood || ""} ${lang} ${tType} ${t.bpm ?? ""} ${t.bpm ?? ""} bpm ${t.lyrics || ""}`.toLowerCase();
+      const textMatch = q ? hay.includes(q) : true;
+      const numericBpmMatch = targetBpm !== null && Number.isFinite(bpmNum) && bpmNum === targetBpm;
+      if (!textMatch && !numericBpmMatch) return false;
+    }
+
     if (fType !== "all" && tType !== fType) return false;
     if (fCat !== "all" && (t.category || "") !== fCat) return false;
     if (fl !== "all" && lang.toLowerCase() !== fl.toLowerCase()) return false;
@@ -1993,7 +2006,6 @@ function getFilteredExploreTracks() {
     return true;
   });
 }
-
 function trackCardHTML(t, idx, queueIds = null, queueLabel = "Catalog") {
   const fav = state.favorites.includes(t.id);
   const inCart = state.cartTrackIds.includes(t.id);
