@@ -1734,8 +1734,19 @@ function likeTrack(id) {
 function shareTrack(id) {
   const t = state.tracks.find(x => x.id === id);
   if (!t) return;
-  const url = `${window.location.origin}/?track=${t.id}`;
-  const msg = `Listen to "${t.title}" on Sonnix — AI Music & Commercial Beats on Pi Network!\n\nPlay preview or get an MP3 commercial license: ${url}\n\nNew to Pi Network? Join with referral code ${REFERRAL_CODE}:\n${REFERRAL_LINK}`;
+  const PI_SHARE_BASE_URL = "https://sonnix2573.pinet.com";
+const url = `${PI_SHARE_BASE_URL}/?track=${encodeURIComponent(t.id)}`;
+const details = [
+  `ID: ${t.id}`,
+  `Language: ${t.language || "Instrumental"}`,
+  t.category ? `Category: ${t.category}` : null,
+  t.mood ? `Mood: ${t.mood}` : null,
+  t.bpm ? `BPM: ${t.bpm}` : null,
+  t.duration_sec ? `Duration: ${fmtDur(t.duration_sec)}` : null,
+  `MP3 License: ${Number(t.download_price_pi || 0.1)} Pi`
+].filter(Boolean).join(" • ");
+
+const msg = `Listen to "${t.title}" on Sonnix — AI Music & Commercial Beats on Pi Network!\n${details}\n\nPlay preview or get an MP3 commercial license: ${url}\n\nNew to Pi Network? Join with referral code ${REFERRAL_CODE}:\n${REFERRAL_LINK}`;
   openModal("Share Track + Referral", `<div class="code-box">${escHtml(msg).replace(/\n/g, "<br>")}</div><div class="snx-modal-actions"><button class="btn-primary btn-sm" id="copyShareBtn">Copy Share Message</button></div>`);
   document.getElementById("copyShareBtn").onclick = () => { navigator.clipboard?.writeText(msg); showToast("Copied share message"); };
 }
